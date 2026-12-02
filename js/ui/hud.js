@@ -39,6 +39,7 @@ const TAB_GROUPS = {
 };
 const GROUP_OF = { city: 'sehir', armies: 'sehir', hospital: 'sehir', diplomacy: 'krallik', ranking: 'krallik' };
 import { DEP_K } from '../data/levels.js';
+import { GEAR_SLOTS, GEAR_SLOT_ORDER, GEAR_TIERS, GEAR_SELL, GEAR_BY_ID, GEAR_DROP, gearLines } from '../data/gear.js';
 import { ACADEMY, ACAD_ORDER, ACAD_MAX, acadCost, acadSaray, PLAYER_CORE, CORE_PTS_PER_LV, TALENT_STAT, TALENT_CHANCE, GUARD, GUARD_MAX } from '../data/academy.js';
 import { BRANCHES, COMMANDER_BRANCHES, SIGNATURE, signatureBranch, subReq, BIOS, MAX_RANK, talentNodes, talentPoints, respecCost, tierK } from '../data/talents.js';
 
@@ -310,6 +311,15 @@ export class HUD {
       const aid = +b.dataset.a, sel = this.trainSel[aid];
       err = g.train(aid, sel.unit, sel.n);
       if (!err) this.toast(`${fmt(sel.n)} ${g.unitName(sel.unit)} eğitime alındı.`, 'train');
+    } else if (act === 'gearequip') {
+      err = g.equip(b.dataset.c, +b.dataset.u);
+      if (!err) { this.toast(`${GEAR_BY_ID[g.gearState().inv.find((x) => x.u === +b.dataset.u).id].name} takıldı.`, 'cmd'); this.open('cmdprofile', b.dataset.c); return; }
+    } else if (act === 'gearoff') {
+      err = g.unequip(b.dataset.c, b.dataset.s);
+    } else if (act === 'gearsell') {
+      const inst = g.gearState().inv.find((x) => x.u === +b.dataset.u), d = inst && GEAR_BY_ID[inst.id];
+      if (d && !(await askConfirm(`${d.name} eritilsin mi? Karşılığında 🪙${GEAR_SELL[d.tier]} altın alırsın.`, { ok: 'Erit', danger: true }))) return;
+      err = g.sellGear(+b.dataset.u);
     } else if (act === 'mquick') {
       const aid = +b.dataset.a;
       this.musterSel[aid] = b.dataset.q === 'fill' ? this.musterFill(aid) : b.dataset.q === 'none' ? {} : this.musterBase(aid);
@@ -377,7 +387,8 @@ export class HUD {
     } else if (act === 'upgrade') {
       err = g.upgrade(b.dataset.b);
     } else if (act === 'open') {
-      this.open(b.dataset.m, b.dataset.arg ? +b.dataset.arg : null);
+      const v = b.dataset.arg; // sayı ya da metin (ör. 'komutan|yuva')
+      this.open(b.dataset.m, v == null || v === '' ? null : Number.isNaN(+v) ? v : +v);
     } else if (act === 'dip') {
       const f = b.dataset.f, k = b.dataset.k;
       if (k === 'war' && !(await askConfirm(`${FACTIONS[f].name} ile savaşa girilsin mi?${g.status(f) === 'ally' ? ' Bu bir ihanet sayılır!' : ''}`, { ok: 'Savaş ilan et', danger: true }))) return;
@@ -1168,6 +1179,7 @@ export class HUD {
         <div class="rw-res">${Object.entries(r.res).map(([k, v]) => `<div class="rw-item"><span>${ico(k)}</span><b>+${fmt(v)}</b><small>${esc(RES_INFO[k].name)}</small></div>`).join('')}
           ${r.gems ? `<div class="rw-item gem"><span>💎</span><b>+${fmt(r.gems)}</b><small>Elmas</small></div>` : ''}</div>
         ${revealed ? '' : this.itemsHtml(r.items)}
+        ${r.gear?.length ? `<div class="rw-gear">${r.gear.map((x) => { const it = GEAR_BY_ID[x.id]; return `<div class="rw-item gearx" style="--gt:${GEAR_TIERS[it.tier].color}">${this.gearIcon(it)}<b>${esc(it.name)}</b><small>${GEAR_SLOTS[it.slot].name} · Kd. ${GEAR_TIERS[it.tier].roman}</small></div>`; }).join('')}</div>` : ''}
         <ul class="dlist rolls">${r.rolls.map((x) => `<li class="${x.hit ? 'hit' : 'miss'}">🎲 ${esc(x.text)} — ${x.hit ? '✅ çıktı' : '❌ çıkmadı'}</li>`).join('')}</ul>
       </div>`;
     };
@@ -1344,7 +1356,7 @@ export class HUD {
     // Olasılıklar
     html += `<details class="rsec"><summary>🎲 Sandık içerikleri ve olasılıklar</summary><table class="rtable odds"><thead><tr><th>Sandık</th><th>Kaynak</th><th>💎 Elmas</th><th>✨ İkramiye</th><th>🎖️ Komutan eşyası</th></tr></thead><tbody>
       ${CHEST_ORDER.map((t) => { const C = CHESTS[t]; return `<tr><td>${chestIco(t, 'inl')} <b>${esc(C.name)}</b></td><td>${C.res.kinds[0] === C.res.kinds[1] ? C.res.kinds[0] : `${C.res.kinds[0]}–${C.res.kinds[1]}`} çeşit, her biri ${fmt(C.res.amount[0])}–${fmt(C.res.amount[1])}</td><td>%${Math.round(C.gem.p * 100)} ihtimalle ${C.gem.amount[0]}–${C.gem.amount[1]}</td><td>${C.jackpot ? `%${Math.round(C.jackpot * 100)} ihtimalle her şey ×2` : '—'}</td><td>%${Math.round(C.items.p * 100)} ihtimalle ${C.items.count[0] === C.items.count[1] ? C.items.count[0] : `${C.items.count[0]}–${C.items.count[1]}`} eşya</td></tr>`; }).join('')}
-      </tbody></table>${this.itemOddsHtml()}<p class="muted small">Kaynak türleri rastgele seçilir. Sandık kaynakları Depo sınırını aşabilir.</p></details>`;
+      </tbody></table>${this.itemOddsHtml()}<p class="muted small">⚔️ Komutan teçhizatı: ${Object.entries(GEAR_DROP).map(([t, D]) => `${esc(CHESTS[t].name)} %${Math.round(D.p * 100)}${D.n > 1 ? ` (${D.n} eşya)` : ''}`).join(' · ')}. Kaynak türleri rastgele seçilir. Sandık kaynakları Depo sınırını aşabilir.</p></details>`;
     html += `<details class="rsec"><summary>🏅 Şan puanı nasıl kazanılır?</summary><ul class="dlist" style="padding:8px 12px">${Object.values(POINTS).map((x) => `<li>${esc(x.name)}: <b>+${esc(String(x.pts))}</b></li>`).join('')}</ul>
       <p class="muted small">Seviye için gereken puan her seviyede artar (80, 102, 124…). Ödül: her seviyede bir sandık — her 3. seviyede Gümüş, 10·20·25'te Altın, 30'da Efsanevi Hazine.</p></details>`;
     return { title: 'Zafer Yolu', sig: sig.join('|'), html, dyn };
@@ -1393,6 +1405,17 @@ export class HUD {
         <small class="muted">Her saldırı ve eşkıya avı 1 hak harcar. Kendi bölgende nöbete gitmek ve başkente dönüş ücretsiz. ${Math.round(g.apRegen(id))} saniyede 1 hak yenilenir (Sevk yükseldikçe hızlanır).</small></div>`;
     }
     html += this.coreHtml(id, d, lv, owned);
+    if (owned) {
+      const eq = g.cmdGear(id);
+      sig.push(JSON.stringify(g.gearState().eq[id] || {}), g.gearState().inv.length);
+      html += `<h4 class="sec">Teçhizat</h4><div class="gslots">${GEAR_SLOT_ORDER.map((sl) => {
+        const it = eq[sl], S = GEAR_SLOTS[sl], have = g.gearInv(sl).length;
+        return `<button class="gslot ${it ? 't' + it.tier : 'empty'}" data-act="open" data-m="gearpick" data-arg="${id}|${sl}" style="--gt:${it ? GEAR_TIERS[it.tier].color : 'rgba(255,255,255,.2)'}">
+          <span class="gs-ico">${it ? this.gearIcon(it) : `<span class="gemo dim">${S.icon}</span>`}</span>
+          <small class="gs-slot">${S.name}</small><b>${it ? esc(it.name) : have ? '＋ Tak' : '—'}</b>${it ? `<small class="gs-tier">Kademe ${GEAR_TIERS[it.tier].roman}</small>` : ''}</button>`;
+      }).join('')}</div>
+      <div class="actions"><button class="btn tiny" data-act="open" data-m="armory">🎒 Cephanelik (${g.gearInv().length})</button></div>`;
+    }
     html += `<h4 class="sec">Doğuştan yetenekler</h4><ul class="skills">${d.skills.map((k) => `<li><b>${esc(k.name)}</b> — ${esc(k.desc)}</li>`).join('')}</ul>`;
     const total = talentPoints(lv), k = tierK(d);
     html += `<h4 class="sec">Yetenek ağacı</h4>
@@ -1445,12 +1468,55 @@ export class HUD {
     return { title: '🏛️ Harp Akademisi', sig: sig.join('|'), html };
   }
 
+  gearIcon(it, cls = '') { return art(`gear/${it.id}`, `<span class="gemo">${it.icon}</span>`, `a-gear ${cls}`); }
+  gearCard(it, extra = '') {
+    const T = GEAR_TIERS[it.tier];
+    return `<div class="gcard" style="--gt:${T.color}"><div class="gc-head"><span class="gc-ico">${this.gearIcon(it)}</span><div><b>${esc(it.name)}</b><small style="color:${T.color}">${GEAR_SLOTS[it.slot].name} · Kademe ${T.roman} · ${T.name}</small></div></div>
+      <ul class="gc-lines">${gearLines(it).map((l) => `<li>${esc(l)}</li>`).join('')}</ul><small class="muted">${esc(it.desc)}</small>${extra}</div>`;
+  }
+  // Bir komutanın bir yuvası için eşya seçimi
+  view_gearpick(arg) {
+    const g = this.g, [cmd, slot] = String(arg).split('|');
+    const d = g.s.cmd.owned.includes(cmd) && g.cmdDef(cmd), S = GEAR_SLOTS[slot];
+    if (!d || !S) return { title: 'Teçhizat', sig: 'x', html: '<p class="muted">Komutan bulunamadı.</p>' };
+    const cur = g.cmdGear(cmd)[slot];
+    const list = g.gearInv(slot).sort((a, b) => GEAR_BY_ID[b.id].tier - GEAR_BY_ID[a.id].tier || a.id.localeCompare(b.id));
+    const sig = [cmd, slot, JSON.stringify(g.gearState().eq), list.map((x) => x.u).join()];
+    let html = `<p class="muted">${esc(d.name)} için ${S.icon} <b>${S.name}</b> seç. Eşyalar komutanın temel özelliklerini artırır ve ordusuna etki eder. Bir eşya aynı anda tek komutanda olabilir.</p>`;
+    if (cur) html += `<h4 class="sec">Takılı</h4>${this.gearCard(cur, `<div class="actions"><button class="btn tiny" data-act="gearoff" data-c="${cmd}" data-s="${slot}">Çıkar</button></div>`)}`;
+    const rest = list.filter((x) => !cur || x.u !== cur.u);
+    html += `<h4 class="sec">Cephanelikteki ${S.name.toLowerCase()} eşyaları (${rest.length})</h4>`;
+    if (!rest.length) html += `<p class="muted">Bu yuva için eşyan yok. Teçhizat sandıklardan çıkar (Gümüş sandıkta %55, Altın'da kesin).</p>`;
+    html += `<div class="glist">${rest.map((x) => {
+      const it = { ...GEAR_BY_ID[x.id], u: x.u }, who = g.gearWearer(x.u);
+      const e = g.equipCheck(cmd, x.u);
+      return this.gearCard(it, `<div class="actions">${who ? `<small class="muted">🎖️ ${esc(g.cmdDef(who).name)} taşıyor</small>` : ''}<button class="btn tiny primary" data-act="gearequip" data-c="${cmd}" data-u="${x.u}" ${e ? 'disabled' : ''} title="${esc(e || '')}">${who ? 'Al ve tak' : 'Tak'}</button>${who ? '' : `<button class="btn tiny" data-act="gearsell" data-u="${x.u}">Erit 🪙${GEAR_SELL[it.tier]}</button>`}</div>`);
+    }).join('')}</div><div class="actions"><button class="btn" data-act="profile" data-c="${cmd}">◂ ${esc(d.name)}</button></div>`;
+    return { title: `${S.icon} ${S.name} · ${d.name}`, sig: sig.join('|'), html };
+  }
+  // Cephanelik: tüm teçhizat
+  view_armory() {
+    const g = this.g, st = g.gearState();
+    const sig = [st.inv.map((x) => x.u).join(), JSON.stringify(st.eq)];
+    let html = `<p class="muted">Komutan teçhizatı: silah, zırh, başlık ve değerli emanet. Kademe I sıradan, II nadir, III efsanevidir. Takmak için komutanın profilindeki yuvaya dokun. Fazla eşyaları eritip altına çevirebilirsin.</p>`;
+    if (!st.inv.length) html += `<p class="muted">Henüz teçhizatın yok. Sandıklardan çıkar: Tahta %30 · Gümüş %55 · Altın kesin · Efsanevi Hazine 2 eşya.</p>`;
+    for (const sl of GEAR_SLOT_ORDER) {
+      const list = g.gearInv(sl).sort((a, b) => GEAR_BY_ID[b.id].tier - GEAR_BY_ID[a.id].tier);
+      if (!list.length) continue;
+      html += `<h4 class="sec">${GEAR_SLOTS[sl].icon} ${GEAR_SLOTS[sl].name} (${list.length})</h4><div class="glist">${list.map((x) => {
+        const it = { ...GEAR_BY_ID[x.id], u: x.u }, who = g.gearWearer(x.u);
+        return this.gearCard(it, `<div class="actions">${who ? `<small class="muted">🎖️ ${esc(g.cmdDef(who).name)} taşıyor</small>` : `<button class="btn tiny" data-act="gearsell" data-u="${x.u}">Erit 🪙${GEAR_SELL[it.tier]}</button>`}</div>`);
+      }).join('')}</div>`;
+    }
+    return { title: '🎒 Cephanelik', sig: sig.join('|'), html };
+  }
+
   view_commanders() {
     const g = this.g, s = g.s;
     const sig = [s.cmd.owned.join(), s.armies.map((a) => a.cmd + a.state).join(), JSON.stringify(s.cmd.lv), JSON.stringify(s.cmd.items || {}), s.cmd.owned.map((id) => g.apOf(id)).join()];
     const S = SIDES[g.side()], O = SIDES[g.side() === 'hilal' ? 'hac' : 'hilal'];
     sig.push(JSON.stringify(s.cmd.acad || {}));
-    let html = `<div class="actions"><button class="btn primary" data-act="open" data-m="academy">🏛️ Harp Akademisi</button><button class="btn" data-act="open" data-m="collection">📖 Koleksiyon ${g.collection().owned.length}/${g.collection().all.length}${g.collReady().length ? ' · 🎁' : ''}</button></div><p class="muted">Cephen: <b>${S.icon} ${S.name}</b> · Komutan: <b>${s.cmd.owned.length}</b> · Her komutanın kendi ordusu vardır; askerleri Kışla'dan istediğin komutana atarsın. Her komutanın kendine özel bir eşyası vardır: 3 eşya komutanı açar (Saygı I), 6 eşya Saygı II, 9 eşya Saygı III. Her saygı seviyesi yetenek ağacının bir dalını açar. Eşyalar sandıklardan ve görevlerden gelir. ${O.icon} ${O.name} cephesinin komutanlarını alamazsın.</p>`;
+    let html = `<div class="actions"><button class="btn primary" data-act="open" data-m="academy">🏛️ Harp Akademisi</button><button class="btn" data-act="open" data-m="armory">🎒 Cephanelik</button><button class="btn" data-act="open" data-m="collection">📖 Koleksiyon ${g.collection().owned.length}/${g.collection().all.length}${g.collReady().length ? ' · 🎁' : ''}</button></div><p class="muted">Cephen: <b>${S.icon} ${S.name}</b> · Komutan: <b>${s.cmd.owned.length}</b> · Her komutanın kendi ordusu vardır; askerleri Kışla'dan istediğin komutana atarsın. Her komutanın kendine özel bir eşyası vardır: 3 eşya komutanı açar (Saygı I), 6 eşya Saygı II, 9 eşya Saygı III. Her saygı seviyesi yetenek ağacının bir dalını açar. Eşyalar sandıklardan ve görevlerden gelir. ${O.icon} ${O.name} cephesinin komutanlarını alamazsın.</p>`;
     html += `<h4 class="sec">Komutanların</h4>`;
     for (const id of s.cmd.owned) {
       const a = g.cmdArmy(id);
@@ -1569,7 +1635,7 @@ export class HUD {
       if (S.cmd) {
         h += `<div class="dcmd">🎖️ <b>${esc(S.cmd.name)}</b> · Sv. ${S.cmd.lv} · Kademe ${TIERS[S.cmd.tier].roman}</div><ul class="dlist">`;
         for (const it of S.cmd.items) {
-          const icon = it.kind === 'core' ? '📊' : it.kind === 'skill' ? '🎖️' : it.chance ? '🎲' : '🌳';
+          const icon = it.kind === 'gear' ? '' : it.kind === 'core' ? '📊' : it.kind === 'skill' ? '🎖️' : it.chance ? '🎲' : '🌳';
           h += `<li>${icon} <b>${esc(it.name)}</b> — ${esc(it.text)}</li>`;
         }
         h += '</ul>';

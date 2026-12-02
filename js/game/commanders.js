@@ -2,6 +2,7 @@
 // Game sınıfına karışım (mixin) olarak eklenir.
 import { AP_MAX, AP_REGEN } from '../data/commanders.js';
 import { unitTotal } from '../data/units.js';
+import { gearLines } from '../data/gear.js';
 import { mkArmy, ROMAN } from './game.js';
 import { COMMANDERS, TIERS, FACTION_SIDE, CMD_MAX_LEVEL, starterCommander, coreMult, coreStats, CORE2, xpToNext, ITEMS_PER_RESPECT, MAX_RESPECT, respectOf, RESPECT_NAMES } from '../data/commanders.js';
 import { MAX_RANK, BRANCHES, subReq, talentPoints, talentNodes, autoTalents, respecCost, tierK } from '../data/talents.js';
@@ -106,6 +107,8 @@ export const CommanderMixin = {
       e.atk.all *= A.atk; e.hp.all *= A.hp; e.enemyDef *= A.enemyDef;
     }
     for (const sk of d.skills) mergeEff(e, sk.eff, sk.name);
+    // Teçhizat (oyuncu komutanları): silah, zırh, başlık, değerli emanet
+    if (player && this.cmdGear) for (const it of Object.values(this.cmdGear(a.cmd))) mergeEff(e, it.eff || {}, it.name);
     // Yetenek ağacı: oyuncunun seçtikleri ya da yapay zekânın otomatik dağıttıkları
     const tal = a.fid ? autoTalents(a.cmd, lv) : this.cmdTalents(a.cmd);
     // Yetenek etkileri komutanın kademesiyle ölçeklenir (I ×0,8 · II ×1 · III ×1,3)
@@ -132,6 +135,7 @@ export const CommanderMixin = {
       if (parts.length) items.push({ kind: 'skill', name: '🏛️ Harp Akademisi', text: parts.join(' · ') });
     }
     for (const sk of d.skills) items.push({ kind: 'skill', name: sk.name, text: sk.desc });
+    if (player && this.cmdGear) for (const it of Object.values(this.cmdGear(a.cmd))) items.push({ kind: 'gear', name: `${it.icon} ${it.name}`, text: gearLines(it).join(' · '), chance: !!it.eff?.proc });
     const tal = a.fid ? autoTalents(a.cmd, lv) : this.cmdTalents(a.cmd);
     const open = a.fid ? MAX_RESPECT : this.cmdRespect(a.cmd);
     for (const t of talentNodes(a.cmd)) {
@@ -203,8 +207,8 @@ export const CommanderMixin = {
   // Seviyeyle gelen temel değer + oyuncunun dağıttığı puanlar, Harp Okulu ile büyür
   cmdCore(id) {
     const d = this.cmdDef(id), base = coreStats(d, this.cmdLevel(id));
-    const cp = this.s.cmd.lv[id]?.cp || {}, h = 1 + this.acadEff().core, out = {};
-    for (const k of CORE_ORDER) out[k] = Math.round((base[k] + (cp[k] || 0)) * h);
+    const cp = this.s.cmd.lv[id]?.cp || {}, h = 1 + this.acadEff().core, gc = this.gearCore ? this.gearCore(id) : {}, out = {};
+    for (const k of CORE_ORDER) out[k] = Math.round((base[k] + (cp[k] || 0) + (gc[k] || 0)) * h);
     return out;
   },
   cmdCoreMult(id) {

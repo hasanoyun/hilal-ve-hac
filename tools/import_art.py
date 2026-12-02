@@ -71,7 +71,7 @@ def run():
             if ext in ('.png', '.jpg'):
                 man[f'{cat}/{name}'] = f'{cat}/{f}'
     # Yürüyen ordu şeritleri (tools/sprite_sheet.py üretir)
-    for sub in ('march', 'flags'):
+    for sub in ('march', 'flags', 'gear'):
         d = os.path.join(A, sub)
         for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
             if f.endswith('.png'): man[f'{sub}/{f[:-4]}'] = f'{sub}/{f}'

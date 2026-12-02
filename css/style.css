@@ -1033,3 +1033,27 @@ img.flag.fl-big { width: 48px; margin-right: 8px; }
 .mtot { margin: 6px 0 2px; font-size: 13px; }
 .freebox .chest-ico.free { width: 40px; height: 40px; flex: none; }
 .chhd .chest-ico.cic { width: 34px; height: 34px; }
+
+/* Komutan teçhizatı */
+.gslots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.gslot { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 10px; border: 1.5px solid var(--gt); background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--gt) 25%, transparent), rgba(0,0,0,.3) 75%); color: var(--text, #f5e6c0); cursor: pointer; font: inherit; min-height: 96px; }
+.gslot.empty { border-style: dashed; opacity: .8; }
+.gslot b { font-size: 11.5px; line-height: 1.15; text-align: center; }
+.gslot small { font-size: 10px; color: var(--muted); }
+.gslot .gs-tier { color: var(--gt); font-weight: 700; }
+.gs-ico { font-size: 26px; height: 40px; display: grid; place-items: center; }
+.gemo.dim { opacity: .45; }
+.art.a-gear { width: 40px; height: 40px; }
+.art.a-gear img { object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+.glist { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.gcard { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--gt); background: linear-gradient(180deg, color-mix(in srgb, var(--gt) 14%, transparent), rgba(0,0,0,.25)); font-size: 12px; }
+.gc-head { display: flex; gap: 8px; align-items: center; }
+.gc-head b { display: block; font-size: 13px; }
+.gc-ico { font-size: 28px; }
+.gc-lines { margin: 6px 0 4px; padding-left: 16px; color: #cfe8c8; }
+.gc-lines li { margin: 1px 0; }
+.gcard .actions { margin-top: 6px; align-items: center; }
+.rw-gear { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.rw-item.gearx { border: 1px solid var(--gt); border-radius: 10px; padding: 4px 8px; }
+.rw-item.gearx b { font-size: 12px; }
+@media (max-width: 420px) { .gslots { grid-template-columns: repeat(2, 1fr); } }

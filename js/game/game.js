@@ -20,6 +20,7 @@ import { SeasonMixin } from './season.js';
 import { HospitalMixin } from './hospital.js';
 import { MetaMixin } from './meta.js';
 import { AiStrategyMixin } from './aistrategy.js';
+import { GearMixin, initGear } from './gear.js';
 import { DIFFS, diffOf } from '../data/difficulty.js';
 import { baseRelation, pairKey } from '../data/diplomacy.js';
 
@@ -102,6 +103,7 @@ export function newState(world, fid, diff = 'normal') {
     owner, gar: {}, ai, raids: [], convoys: [], abandon: {}, bandits: {}, banditT: 20, log: [], reports: [], won: false, nextId: 1,
   };
   state.kisla = mkKisla();
+  initGear(state);
   initDiplomacy(state);
   initCommanders(state);
   return state;
@@ -135,6 +137,7 @@ export class Game {
     }
     for (const u of UNIT_ORDER) { this.s.kisla.units[u] ??= 0; this.s.kisla.wounded[u] ??= 0; this.s.kisla.pending[u] ??= 0; }
     this.ensureArmies();
+    initGear(this.s);
     this.s.raids ||= [];
     this.s.convoys ||= [];
     this.s.diff ||= 'normal';
@@ -1056,4 +1059,4 @@ export class Game {
   }
 }
 
-Object.assign(Game.prototype, DiplomacyMixin, CommanderMixin, RaidMixin, FieldMixin, BanditMixin, QuestMixin, SeasonMixin, HospitalMixin, MetaMixin, AiStrategyMixin);
+Object.assign(Game.prototype, DiplomacyMixin, CommanderMixin, RaidMixin, FieldMixin, BanditMixin, QuestMixin, SeasonMixin, HospitalMixin, MetaMixin, AiStrategyMixin, GearMixin);

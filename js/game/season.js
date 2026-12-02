@@ -96,13 +96,16 @@ export const SeasonMixin = {
       }
     }
     this.pityAfter?.(ch.type, legend);
+    // Komutan teçhizatı (silah, zırh, başlık, emanet)
+    const gearRoll = this.rollGear ? this.rollGear(ch.type, jackpot) : { hit: false, got: [] };
+    if (gearRoll.p) rolls.push({ text: `⚔️ Komutan teçhizatı (%${Math.round(gearRoll.p * 100)} ihtimal)`, hit: gearRoll.hit });
     for (const [k, v] of Object.entries(res)) this.s.res[k] += v;
     this.s.gems += gems;
     const itemResults = items.map((x) => this.addItems(x.id, x.n, 'sandık')).filter(Boolean);
     p.chests = p.chests.filter((c) => c !== ch);
     this.log(`${C.icon} ${C.name} açıldı${gems ? ` · 💎${gems}` : ''}${jackpot ? ' · ✨ İkramiye!' : ''}`, 'info');
     this.emit('change');
-    return { chest: ch, res, gems, jackpot, rolls, items: itemResults, legend, pity };
+    return { chest: ch, res, gems, jackpot, rolls, items: itemResults, legend, pity, gear: gearRoll.got };
   },
   // Hangi komutanın eşyası: kendi cephe komutanları + kendi başlangıç komutanın, kademeye göre ağırlıklı
   itemPool() {
