@@ -63,9 +63,10 @@ export const AiStrategyMixin = {
   },
   aiCityNear(fid, t, r) {
     const tiles = this.w.tiles, owner = this.s.owner;
-    for (let k = 0; k < tiles.length; k++) {
+    this.cityIdx ||= tiles.filter((c) => c.city || c.capitalOf).map((c) => c.i);
+    for (const k of this.cityIdx) {
       const c = tiles[k];
-      if (owner[k] !== fid || !(c.city || c.capitalOf)) continue;
+      if (owner[k] !== fid) continue;
       if (hexDistance(c.col, c.row, t.col, t.row) <= r) return true;
     }
     return false;
@@ -114,7 +115,8 @@ export const AiStrategyMixin = {
     if (need <= 0) return;
     // Değerli yerler (şehir) için daha istekli; takviye bölgenin normal garnizonunun 2 katını (şehirde 3) aşamaz
     const t = this.w.tiles[i], keen = (t.city ? 0.6 : 0.4) * D.keen;
-    const cap = unitTotal(this.baseGarrison(t, fid)) * (t.city || t.capitalOf ? 3 : 2);
+    // Çöken (kuşatılabilir) başkente yetecek asker kalmamıştır: takviye en çok normal garnizon kadar
+    const cap = unitTotal(this.baseGarrison(t, fid)) * (t.capitalOf && !this.capitalLocked(i) ? 1 : t.city || t.capitalOf ? 3 : 2);
     // Saldıran çok yakındaysa takviyenin yetişmeye vakti azdır
     const time = Math.max(0.3, Math.min(1, th.eta / 30));
     const extra = Math.round(Math.min(need / (d.wall * d.bonus), (ai.power * keen) / REINFORCE_COST, cap) * time);
@@ -131,9 +133,10 @@ export const AiStrategyMixin = {
     if (ai.power < this.aiPowerCap(ai) * 0.55) return;
     const tiles = this.w.tiles, owner = this.s.owner;
     let best = -1, bs = Infinity;
-    for (let k = 0; k < tiles.length; k++) {
+    this.cityIdx ||= tiles.filter((c) => c.city || c.capitalOf).map((c) => c.i);
+    for (const k of this.cityIdx) {
       const t = tiles[k];
-      if (owner[k] !== fid || !(t.city || t.capitalOf)) continue;
+      if (owner[k] !== fid) continue;
       const g = this.s.gar[k];
       if (g && g.until > this.s.t) continue;
       const front = t.nb.some((j) => j >= 0 && owner[j] && owner[j] !== fid && this.atWarAny(fid, owner[j]));

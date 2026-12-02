@@ -90,4 +90,57 @@ export const CITIES = [
   { name: 'Kherson', modern: 'Sivastopol yakını', lon: 33.49, lat: 44.61, level: 4, lord: 'Bizans Garnizonu' },
   { name: 'Maurokastron', modern: 'Akkerman', lon: 30.35, lat: 46.2, level: 4, lord: 'Kuman Beyleri' },
   { name: 'Lykostomion', modern: 'Kili', lon: 29.27, lat: 45.43, level: 4, lord: 'Kuman Beyleri' },
+  // ---- Tüm Avrupa haritası için eklenen şehirler ----
+  // İtalya ve Alpler
+  { name: 'Milano', lon: 9.19, lat: 45.46, level: 7, lord: 'Lombardiya Birliği' },
+  { name: 'Cenova', modern: 'Ceneviz / Genova', lon: 8.93, lat: 44.41, level: 6, lord: 'Ceneviz Cumhuriyeti' },
+  { name: 'Pisa', lon: 10.4, lat: 43.72, level: 5, lord: 'Pisa Cumhuriyeti' },
+  { name: 'Floransa', lon: 11.25, lat: 43.77, level: 5, lord: 'Floransa Komünü' },
+  // İber Yarımadası
+  { name: 'Lişbune', modern: 'Lizbon', lon: -9.14, lat: 38.72, level: 5, lord: 'Portekiz Krallığı' },
+  { name: 'Kurtuba', modern: 'Córdoba', lon: -4.78, lat: 37.88, level: 7, lord: 'Muvahhidler' },
+  { name: 'İşbiliye', modern: 'Sevilla', lon: -5.98, lat: 37.39, level: 7, lord: 'Muvahhid Valisi' },
+  { name: 'Gırnata', modern: 'Granada', lon: -3.6, lat: 37.18, level: 5, lord: 'Muvahhid Valisi' },
+  { name: 'Belensiye', modern: 'Valensiya', lon: -0.38, lat: 39.47, level: 5, lord: 'Muvahhid Valisi' },
+  { name: 'Barselona', lon: 2.17, lat: 41.39, level: 5, lord: 'Barselona Kontluğu' },
+  { name: 'Leon', lon: -5.57, lat: 42.6, level: 5, lord: 'Leon Krallığı' },
+  { name: 'Pamplona', lon: -1.64, lat: 42.81, level: 4, lord: 'Navarra Krallığı' },
+  // Kuzey Afrika (Mağrib)
+  { name: 'Fas', lon: -5.0, lat: 34.03, level: 6, lord: 'Muvahhidler' },
+  { name: 'Tilimsan', lon: -1.31, lat: 34.88, level: 5, lord: 'Muvahhid Valisi' },
+  { name: 'Bicaye', modern: 'Béjaïa', lon: 5.08, lat: 36.75, level: 5, lord: 'Muvahhid Valisi' },
+  { name: 'Tunus', lon: 10.18, lat: 36.8, level: 6, lord: 'Muvahhid Valisi' },
+  { name: 'Kayrevan', lon: 10.1, lat: 35.68, level: 5, lord: 'Muvahhid Valisi' },
+  // Fransa ve Aşağı Ülkeler
+  { name: 'Rouen', lon: 1.1, lat: 49.44, level: 6, lord: 'Normandiya Dükalığı' },
+  { name: 'Bordo', modern: 'Bordeaux', lon: -0.58, lat: 44.84, level: 5, lord: 'Akitanya Dükalığı' },
+  { name: 'Tuluz', modern: 'Toulouse', lon: 1.44, lat: 43.6, level: 6, lord: 'Tuluz Kontluğu' },
+  { name: 'Marsilya', lon: 5.37, lat: 43.3, level: 5, lord: 'Marsilya Vikontluğu' },
+  { name: 'Lyon', lon: 4.84, lat: 45.76, level: 5, lord: 'Lyon Başpiskoposluğu' },
+  { name: 'Brugge', lon: 3.22, lat: 51.21, level: 5, lord: 'Flandre Kontluğu' },
+  // Britanya ve İrlanda
+  { name: 'York', lon: -1.08, lat: 53.96, level: 5, lord: 'York Başpiskoposluğu' },
+  { name: 'Edinburgh', lon: -3.19, lat: 55.95, level: 4, lord: 'İskoçya Krallığı' },
+  { name: 'Dublin', lon: -6.26, lat: 53.35, level: 5, lord: 'Dublin Lordluğu' },
+  // Kutsal Roma ve Orta Avrupa
+  { name: 'Köln', lon: 6.96, lat: 50.94, level: 6, lord: 'Köln Başpiskoposluğu' },
+  { name: 'Mainz', lon: 8.27, lat: 50.0, level: 5, lord: 'Mainz Başpiskoposluğu' },
+  { name: 'Regensburg', lon: 12.1, lat: 49.02, level: 5, lord: 'Bavyera Dükalığı' },
+  { name: 'Viyana', lon: 16.37, lat: 48.21, level: 5, lord: 'Avusturya Dükalığı' },
+  { name: 'Prag', lon: 14.42, lat: 50.08, level: 6, lord: 'Bohemya Dükalığı' },
+  { name: 'Magdeburg', lon: 11.63, lat: 52.13, level: 5, lord: 'Magdeburg Başpiskoposluğu' },
+  { name: 'Lübeck', lon: 10.69, lat: 53.87, level: 5, lord: 'Saksonya Dükalığı' },
+  { name: 'Hamburg', lon: 9.99, lat: 53.55, level: 4, lord: 'Hamburg-Bremen Başpiskoposluğu' },
+  { name: 'Gniezno', lon: 17.6, lat: 52.53, level: 4, lord: 'Büyük Polonya Dükalığı' },
+  // İskandinavya
+  { name: 'Lund', lon: 13.19, lat: 55.7, level: 4, lord: 'Lund Başpiskoposluğu' },
+  { name: 'Nidaros', modern: 'Trondheim', lon: 10.4, lat: 63.43, level: 5, lord: 'Norveç Krallığı' },
+  // Rus knezlikleri ve İdil
+  { name: 'Novgorod', lon: 31.27, lat: 58.52, level: 7, lord: 'Novgorod Cumhuriyeti' },
+  { name: 'Kiev', lon: 30.52, lat: 50.45, level: 7, lord: 'Kiev Knezliği' },
+  { name: 'Smolensk', lon: 32.05, lat: 54.78, level: 5, lord: 'Smolensk Knezliği' },
+  { name: 'Halyç', modern: 'Halych', lon: 24.72, lat: 49.12, level: 5, lord: 'Galiçya Knezliği' },
+  { name: 'Çernigov', lon: 31.29, lat: 51.5, level: 5, lord: 'Çernigov Knezliği' },
+  { name: 'Polotsk', lon: 28.8, lat: 55.49, level: 4, lord: 'Polotsk Knezliği' },
+
 ];

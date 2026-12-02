@@ -4,6 +4,7 @@ import * as G from '../data/geo.js';
 import { FACTIONS } from '../data/factions.js';
 import { CITIES } from '../data/cities.js';
 import { DEPOSIT_BY_TERRAIN } from '../data/terrain.js';
+import { levelOf, CITY_TIER, CAPITAL_TIER, DEP_TIER } from '../data/levels.js';
 import { HEX_W, HEX_SIZE, ROW_H, tileCenter, neighborOffsets, hexDistance } from './hex.js';
 
 export const COLS = Math.floor(G.MAP_W / HEX_W);
@@ -76,7 +77,7 @@ export function buildWorld() {
     for (let col = 0; col < COLS; col++) {
       const c = tileCenter(col, row);
       const { lon, lat } = G.pxToLonLat(c.x, c.y);
-      tiles.push({ i: tiles.length, col, row, x: c.x, y: c.y, lon, lat, terrain: classify(lon, lat, c.x, c.y), level: 1, city: null, capitalOf: null, river: false, coastal: false, nb: [] });
+      tiles.push({ i: tiles.length, col, row, x: c.x, y: c.y, lon, lat, terrain: classify(lon, lat, c.x, c.y), tier: 1, level: 1, city: null, capitalOf: null, river: false, coastal: false, nb: [] });
     }
   }
   const at = (col, row) => (col < 0 || row < 0 || col >= COLS || row >= ROWS ? -1 : row * COLS + col);
@@ -97,14 +98,15 @@ export function buildWorld() {
     if (waterN === 0) t.terrain = 'ova';
   }
 
-  // Seviyeler
-  for (const t of tiles) {
-    if (t.terrain === 'su') { t.level = 0; continue; }
-    const n = fbm(t.col * 0.33, t.row * 0.33, 11);
-    let L = Math.max(1, Math.min(5, Math.round(1 + (n - 0.22) * 8.5)));
-    if (t.terrain === 'col') L = Math.max(1, L - 1);
-    t.level = L;
-  }
+  // Kademeler (t.tier 1–8; t.level = standart seviye 1·3·5·15·25·50·200·300, sonda atanır)
+  // Sıradan topraklar 1–15 arasıdır; 25 ve üstü yalnızca kaynak yatakları ve şehirlerdir.
+  // Gürültü sırasına göre (konumdan bağımsız, kümeler hâlinde):
+  // Sv. 1 %15 · Sv. 3 %25 · Sv. 5 %25 · Sv. 15 %20 · Sv. 25 %10 · Sv. 50 %5
+  const SHARE = [[0.15, 1], [0.4, 2], [0.65, 3], [0.85, 4], [0.95, 5], [1.01, 6]];
+  const landT = tiles.filter((t) => t.terrain !== 'su');
+  for (const t of tiles) t.tier = 0;
+  for (const t of landT) t.n = fbm(t.col * 0.33, t.row * 0.33, 11) - (t.terrain === 'col' ? 0.12 : 0);
+  landT.sort((a, b) => a.n - b.n).forEach((t, k) => { const q = k / landT.length; t.tier = SHARE.find(([p]) => q < p)[1]; delete t.n; });
 
   const isFree = (t) => t.terrain !== 'su' && !t.city;
   function nearestFree(lon, lat) {
@@ -123,7 +125,7 @@ export function buildWorld() {
     const t = nearestFree(f.capital.lon, f.capital.lat);
     t.city = { name: f.capital.name, modern: f.capital.modern || null, level: 10, lord: f.ruler };
     t.capitalOf = fid;
-    t.level = 10;
+    t.tier = CAPITAL_TIER;
     if (t.terrain === 'dag') t.terrain = 'tepe';
     capitals[fid] = t.i;
   }
@@ -131,21 +133,12 @@ export function buildWorld() {
     const t = nearestFree(c.lon, c.lat);
     if (!t) continue;
     t.city = { name: c.name, modern: c.modern || null, level: c.level, lord: c.lord };
-    t.level = c.level;
+    t.tier = CITY_TIER[c.level] || 6;
     if (t.terrain === 'dag') t.terrain = 'tepe';
   }
 
-  // Başkent çevresini yumuşat: yakın halkalar düşük seviyeli olsun.
-  for (const t of tiles) {
-    if (t.terrain === 'su' || t.city) continue;
-    for (const ci of Object.values(capitals)) {
-      const c = tiles[ci];
-      const d = hexDistance(t.col, t.row, c.col, c.row);
-      if (d <= 1) t.level = 1;
-      else if (d <= 6) t.level = Math.min(t.level, 2);
-      else if (d <= 9) t.level = Math.min(t.level, 3);
-    }
-  }
+  // Yalnızca başkentin hemen yanındaki başlangıç toprakları Sv. 1 (oyun dengeli başlasın); gerisi rastgele.
+  for (const ci of Object.values(capitals)) for (const j of tiles[ci].nb) if (j >= 0 && !tiles[j].city && tiles[j].terrain !== 'su') tiles[j].tier = 1;
 
   // Kaynak yatakları (deterministik): altıgenlerin ~%7'si; başkentlerin hemen yanında çıkmaz.
   for (const t of tiles) {
@@ -161,8 +154,9 @@ export function buildWorld() {
     const far = Math.min(1, near / 21);
     const lv = Math.max(1, Math.min(5, 1 + Math.floor(Math.pow(rand01(t.col, t.row, 41), 1.6 - far * 0.8) * 5)));
     t.dep = { res, lv };
-    t.level = Math.max(t.level, Math.min(7, lv + 2));
+    t.tier = Math.max(t.tier, DEP_TIER[lv - 1]);
   }
+  for (const t of tiles) t.level = t.tier ? levelOf(t.tier) : 0;
 
   // Deniz aşırı erişim: yalnızca GERÇEK deniz geçişleri.
   //  - Hedefe su altıgenleri üzerinden en fazla 8 adımda ulaşılmalı (d = su adımı + 1),

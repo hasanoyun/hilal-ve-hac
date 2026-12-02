@@ -10,7 +10,7 @@ import {
 import { COMMANDERS, TIERS, AP_MAX, ITEMS_PER_RESPECT, MAX_RESPECT, respectOf, RESPECT_NAMES } from '../data/commanders.js';
 import { RES, RES_INFO } from '../data/terrain.js';
 import { ico } from './icons.js';
-import { art, itemKey } from './art.js';
+import { art, itemKey, chestIco } from './art.js';
 import { askConfirm } from './confirm.js';
 import { sfx } from './sfx.js';
 
@@ -102,7 +102,7 @@ export const HudMeta = {
     const g = this.g, d = g.s.meta.daily;
     const cells = DAILY.map((r, k) => {
       const n = k + 1, past = n < d.day || (n === d.day && d.claimed), today = n === d.day && !d.claimed;
-      return `<div class="dcell ${past ? 'got' : ''} ${today ? 'today' : ''} ${n === 7 ? 'big' : ''}"><small>${n}. gün</small><span>${r.chest ? CHESTS[r.chest].icon : '💎'}</span><b>${esc(rewardText(r))}</b>${past ? '<i>✓</i>' : ''}</div>`;
+      return `<div class="dcell ${past ? 'got' : ''} ${today ? 'today' : ''} ${n === 7 ? 'big' : ''}"><small>${n}. gün</small>${r.chest ? chestIco(r.chest) : '<span>💎</span>'}<b>${esc(rewardText(r))}</b>${past ? '<i>✓</i>' : ''}</div>`;
     }).join('');
     const ready = !d.claimed;
     this.popup(`<div class="rw-burst">📅</div><h3>Günlük ödül</h3><p class="muted">Her gün gir, 7. günde Altın Sandık seni bekliyor. Bir gün kaçırırsan 1. güne dönülür.</p>
@@ -148,7 +148,7 @@ export const HudMeta = {
       html += `<div class="evcard"><div class="evhead"><b>🏰 ${EVENT.name}</b><small>Hafta sonu etkinliği · bitimine <span data-k="evleft"></span></small></div>
         ${g.happyHour() ? '<div class="evhappy">⏰ Şan saati: şu an tüm Şan puanları ×2!</div>' : `<small class="muted">Her etkinlik günü ${EVENT.happy[0]}:00–${EVENT.happy[1]}:00 arası Şan ×2.</small>`}
         <div class="evbar"><div class="bar"><i style="width:${Math.min(100, (100 * ev.pts) / EVENT.tiers[EVENT.tiers.length - 1].at)}%"></i></div>
-          ${EVENT.tiers.map((x, k) => `<span class="evtier ${ev.got.includes(k) ? 'got' : ''}" style="left:${(100 * x.at) / EVENT.tiers[EVENT.tiers.length - 1].at}%">${CHESTS[x.chest].icon}<small>${x.at}</small></span>`).join('')}</div>
+          ${EVENT.tiers.map((x, k) => `<span class="evtier ${ev.got.includes(k) ? 'got' : ''}" style="left:${(100 * x.at) / EVENT.tiers[EVENT.tiers.length - 1].at}%">${chestIco(x.chest)}<small>${x.at}</small></span>`).join('')}</div>
         <small>Etkinlik puanı: <b>${fmt(ev.pts)}</b>${next ? ` · sonraki ödül ${next.at} puanda` : ' · tüm ödüller alındı!'} · Zafer +${EVENT.pts.win}, şehir +${EVENT.pts.city}, eşkıya +${EVENT.pts.bandit}, savunma +${EVENT.pts.defense}, <b>patron +${EVENT.pts.boss}</b></small>
         ${ev.boss >= 0 && g.s.bandits[ev.boss] ? `<div class="actions"><button class="btn tiny primary" data-act="goto" data-t="${ev.boss}">👹 Kuşatma patronunu haritada göster (Sv. ${g.s.bandits[ev.boss].lv})</button></div>` : ev.boss === -1 ? '<small class="pos">👹 Patron yenildi!</small>' : ''}
       </div>`;
@@ -160,7 +160,7 @@ export const HudMeta = {
     sig.push(f.n, m.daily.claimed, m.daily.day);
     html += `<div class="freerow">
       <div class="freebox ${g.dailyReady() ? 'ready' : ''}"><span>📅</span><div><b>Günlük ödül · ${m.daily.day}. gün</b><small>${g.dailyReady() ? 'Hazır!' : 'Yarın yeni ödül'}</small></div><button class="btn tiny ${g.dailyReady() ? 'primary' : ''}" data-act="showdaily">${g.dailyReady() ? 'Al' : 'Gör'}</button></div>
-      <div class="freebox ${f.n ? 'ready' : ''}"><span>📦</span><div><b>Ücretsiz sandık ${f.n}/${FREE_CHEST_MAX}</b><small>${f.n >= FREE_CHEST_MAX ? 'Biriken dolu — al ki sayaç işlesin' : `Sonraki: <span data-k="freet"></span>`}</small></div><button class="btn tiny ${f.n ? 'primary' : ''}" data-act="free" ${f.n ? '' : 'disabled'}>Al</button></div>
+      <div class="freebox ${f.n ? 'ready' : ''}">${chestIco('tahta', 'free')}<div><b>Ücretsiz sandık ${f.n}/${FREE_CHEST_MAX}</b><small>${f.n >= FREE_CHEST_MAX ? 'Biriken dolu — al ki sayaç işlesin' : `Sonraki: <span data-k="freet"></span>`}</small></div><button class="btn tiny ${f.n ? 'primary' : ''}" data-act="free" ${f.n ? '' : 'disabled'}>Al</button></div>
     </div>`;
     // Efsane garantisi
     sig.push(m.pity);
@@ -180,7 +180,7 @@ export const HudMeta = {
     let html = `<div class="track prem ${p.prem ? '' : 'locked'}">`;
     for (let lv = 2; lv <= PASS_MAX; lv++) {
       const r = premiumForLevel(lv), C = r.chest && CHESTS[r.chest];
-      html += `<div class="tstep ${p.prem && lv <= p.lv ? 'got' : ''}" style="--cc:${C ? C.color : '#7cc8ff'}" title="Altın Sancak · Seviye ${lv}: ${esc(rewardText(r))}"><span>${C ? C.icon : '💎'}</span><small>${p.prem ? lv : '🔒'}</small></div>`;
+      html += `<div class="tstep ${p.prem && lv <= p.lv ? 'got' : ''}" style="--cc:${C ? C.color : '#7cc8ff'}" title="Altın Sancak · Seviye ${lv}: ${esc(rewardText(r))}">${C ? chestIco(r.chest) : '<span>💎</span>'}<small>${p.prem ? lv : '🔒'}</small></div>`;
     }
     return html + '</div>';
   },
@@ -199,7 +199,7 @@ export const HudMeta = {
     };
     if (STORE_ENABLED) {
     html += `<h4 class="sec">🎁 Teklifler</h4><div class="offers">`;
-    if (!st.starter) html += offer('starter', `🌟 ${STARTER_PACK.name}`, `💎${STARTER_PACK.gems} + ${CHESTS[STARTER_PACK.chest].icon} ${CHESTS[STARTER_PACK.chest].name} + bir Seçkin komutanın ${STARTER_PACK.items} eşyası (komutan hemen açılır). Tek sefer.`);
+    if (!st.starter) html += offer('starter', `🌟 ${STARTER_PACK.name}`, `💎${STARTER_PACK.gems} + ${chestIco(STARTER_PACK.chest, 'inl')} ${CHESTS[STARTER_PACK.chest].name} + bir Seçkin komutanın ${STARTER_PACK.items} eşyası (komutan hemen açılır). Tek sefer.`);
     const mo = st.monthly;
     html += offer('monthly', `🗓️ ${MONTHLY.name}`, `Hemen 💎${MONTHLY.now}, sonra ${MONTHLY.days} gün boyunca her gün 💎${MONTHLY.daily} (toplam 💎${MONTHLY.now + MONTHLY.daily * MONTHLY.days}).`, mo && mo.left > 0 ? `<small class="pos">Etkin · ${mo.left} gün kaldı</small>` : '');
     html += offer('pass', `🚩 ${PREMIUM_PASS.name}`, 'Bu sezonun Zafer Yolu\'nda her seviyede ek ödül. Ulaştığın seviyelerin ödülleri hemen verilir.');
@@ -213,7 +213,7 @@ export const HudMeta = {
     }
     // Elmasla al
     html += `<h4 class="sec">🛒 Elmasla al</h4><div class="gshop">`;
-    html += CHEST_ORDER.map((t) => `<button class="gitem" data-act="gchest" data-t="${t}" style="--cc:${CHESTS[t].color}"><span>${CHESTS[t].icon}</span><b>${esc(CHESTS[t].name)}</b><small>💎 ${GEM_CHEST[t]}</small></button>`).join('');
+    html += CHEST_ORDER.map((t) => `<button class="gitem" data-act="gchest" data-t="${t}" style="--cc:${CHESTS[t].color}">${chestIco(t)}<b>${esc(CHESTS[t].name)}</b><small>💎 ${GEM_CHEST[t]}</small></button>`).join('');
     html += `</div><div class="gshop">${RES.map((k) => { const pk = g.resPack(k); return `<button class="gitem" data-act="buyres" data-k="${k}"><span>${ico(k)}</span><b>+${fmt(pk.amount)}</b><small>💎 ${pk.cost}</small></button>`; }).join('')}</div>
       <p class="muted small">Kaynak paketi Depo sınırının dörtte biri kadardır.</p>`;
     const bl = g.builderLeft(), sh = g.shieldLeft();
@@ -306,7 +306,7 @@ export const HudMeta = {
       const done = () => {
         this.popup(`<div class="rw-burst">💎</div><h3>${esc(r.name)}</h3><p class="muted">Teşekkürler! (test modu)</p>
           <div class="rw-res">${r.gems ? `<div class="rw-item gem"><span>💎</span><b>+${fmt(r.gems)}</b><small>${r.double ? 'İlk alım 2×!' : 'Elmas'}</small></div>` : ''}
-          ${r.chest ? `<div class="rw-item"><span>${CHESTS[r.chest].icon}</span><b>+1</b><small>${esc(CHESTS[r.chest].name)}</small></div>` : ''}</div>
+          ${r.chest ? `<div class="rw-item">${chestIco(r.chest)}<b>+1</b><small>${esc(CHESTS[r.chest].name)}</small></div>` : ''}</div>
           ${r.premium != null ? `<p>🚩 Altın Sancak etkin. ${r.premium ? `Geçmiş ${r.premium} seviyenin ödülü eklendi.` : 'Her yeni seviyede ek ödül alacaksın.'}</p>` : ''}`, { onOk: () => this.flashGain(['gem']) });
       };
       if (r.items?.length) this.revealItems(this.mergeItems([r.items]), done); else done();

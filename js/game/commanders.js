@@ -1,8 +1,12 @@
 // Komutan sistemi: sahiplik, ordulara atama, kiralama, görevler ve savaş etkileri.
 // Game sınıfına karışım (mixin) olarak eklenir.
 import { AP_MAX, AP_REGEN } from '../data/commanders.js';
+import { unitTotal } from '../data/units.js';
+import { mkArmy, ROMAN } from './game.js';
 import { COMMANDERS, TIERS, FACTION_SIDE, CMD_MAX_LEVEL, starterCommander, coreMult, coreStats, CORE2, xpToNext, ITEMS_PER_RESPECT, MAX_RESPECT, respectOf, RESPECT_NAMES } from '../data/commanders.js';
 import { MAX_RANK, BRANCHES, subReq, talentPoints, talentNodes, autoTalents, respecCost, tierK } from '../data/talents.js';
+import { CORE, CORE_ORDER } from '../data/commanders.js';
+import { PLAYER_CORE, corePoints, GUARD, GUARD_MAX, TALENT_STAT, TALENT_CHANCE, ACADEMY, ACAD_ORDER, ACAD_MAX, acadCost, acadSaray } from '../data/academy.js';
 
 export function initCommanders(s) {
   s.cmd = { owned: ['starter'], done: [], claimed: [], lv: {}, items: { starter: ITEMS_PER_RESPECT } };
@@ -24,6 +28,13 @@ function mergeEff(e, eff, name) {
   }
 }
 
+// Yeni orduya komutanla birlikte gelen maiyet (kademeye göre)
+const RETINUE = {
+  1: { piyade: 80, okcu: 50 },
+  2: { piyade: 110, okcu: 70, suvari: 40 },
+  3: { piyade: 140, okcu: 90, suvari: 70 },
+};
+
 export const CommanderMixin = {
   cmdDef(id) { return id === 'starter' ? starterCommander(this.pf) : COMMANDERS[id]; },
   side() { return FACTION_SIDE[this.pf]; },
@@ -41,6 +52,15 @@ export const CommanderMixin = {
     this.s.armies.forEach((a) => { a.cmd = fix(a.cmd); });
   },
   cmdArmy(id) { return this.s.armies.find((a) => a.cmd === id) || null; },
+  // Arayüzde gösterilen ordular: komutanı olanlar, ya da komutansız olsa da askeri/yaralısı/sırası olan ya da sahadaki ordular.
+  // Boş ve komutansız ordular gizlidir; yeni komutan açıldıkça sıradaki ordunun başına geçer ve ordu görünür olur.
+  armyInUse(a) {
+    return !!a.cmd || a.state !== 'home' || unitTotal(a.units) + unitTotal(a.wounded) + unitTotal(a.pending) > 0
+      || this.s.tq.some((q) => q.aid === a.id) || (this.s.healq || []).some((q) => q.aid === a.id);
+  },
+  shownArmies() { return this.s.armies.filter((a) => this.armyInUse(a)); },
+  // Komutanların orduları (Ordular ekranı ve saldırı listeleri)
+  cmdArmies() { return this.s.armies.filter((a) => a.cmd); },
   activeCommanders() { return this.s.armies.filter((a) => a.cmd).length; },
 
   // ---------- Seviye ----------
@@ -75,8 +95,16 @@ export const CommanderMixin = {
     // Temel özellikler (seviyeyle büyür)
     const d = this.cmdDef(a.cmd);
     const lv = a.lv ?? this.cmdLevel(a.cmd);
-    const m = coreMult(d, lv);
+    const player = !a.fid;
+    const m = player ? this.cmdCoreMult(a.cmd) : coreMult(d, lv);
     e.atk.all = m.atk; e.def.all = m.def; e.hp.all = m.lead; e.march = m.spd;
+    if (player) {
+      // Koruma (Savunma'nın ikinci etkisi) ve Harp Akademisi
+      e.wounded += this.cmdGuard(a.cmd);
+      const A = this.acadEff();
+      e.wounded += A.wounded; e.xp += A.xp;
+      e.atk.all *= A.atk; e.hp.all *= A.hp; e.enemyDef *= A.enemyDef;
+    }
     for (const sk of d.skills) mergeEff(e, sk.eff, sk.name);
     // Yetenek ağacı: oyuncunun seçtikleri ya da yapay zekânın otomatik dağıttıkları
     const tal = a.fid ? autoTalents(a.cmd, lv) : this.cmdTalents(a.cmd);
@@ -87,7 +115,7 @@ export const CommanderMixin = {
     for (const t of talentNodes(a.cmd)) {
       if (t.bi >= open) continue;
       const r = tal[t.key] || 0;
-      if (r > 0) mergeEff(e, t.node.eff(r, k), t.node.name);
+      if (r > 0) mergeEff(e, t.node.eff(r, player ? this.nodeK(t.node, d) : k), t.node.name);
     }
     return e;
   },
@@ -95,16 +123,20 @@ export const CommanderMixin = {
   // Savaş raporu için: komutanın savaşa etki eden her şeyi (temel özellik, doğuştan yetenek, öğrenilen yetenek)
   describeCommander(a) {
     if (!a || !a.cmd) return null;
-    const d = this.cmdDef(a.cmd), lv = a.lv ?? this.cmdLevel(a.cmd), k = tierK(d);
-    const m = coreMult(d, lv);
+    const d = this.cmdDef(a.cmd), lv = a.lv ?? this.cmdLevel(a.cmd), k = tierK(d), player = !a.fid;
+    const m = player ? this.cmdCoreMult(a.cmd) : coreMult(d, lv);
     const pc = (x) => `${x >= 1 ? '+' : '−'}%${String(Math.round(Math.abs(x - 1) * 1000) / 10).replace('.', ',')}`;
-    const items = [{ kind: 'core', name: 'Temel özellikler', text: `Saldırı ${pc(m.atk)}, Savunma ${pc(m.def)}, Can ${pc(m.lead)}` }];
+    const items = [{ kind: 'core', name: 'Temel özellikler', text: `Saldırı ${pc(m.atk)}, Savunma ${pc(m.def)}, Can ${pc(m.lead)}${player ? `, kayıpların ${pc(1 + this.cmdGuard(a.cmd))}'i yaralı döner` : ''}` }];
+    if (player) {
+      const parts = ACAD_ORDER.filter((x) => this.acadRank(x)).map((x) => `${ACADEMY[x].name} Kd. ${this.acadRank(x)}`);
+      if (parts.length) items.push({ kind: 'skill', name: '🏛️ Harp Akademisi', text: parts.join(' · ') });
+    }
     for (const sk of d.skills) items.push({ kind: 'skill', name: sk.name, text: sk.desc });
     const tal = a.fid ? autoTalents(a.cmd, lv) : this.cmdTalents(a.cmd);
     const open = a.fid ? MAX_RESPECT : this.cmdRespect(a.cmd);
     for (const t of talentNodes(a.cmd)) {
       const r = tal[t.key] || 0;
-      if (r && t.bi < open) items.push({ kind: 'talent', name: `${t.node.name} (Kd. ${r})`, text: t.node.desc(r, k), chance: !!t.node.chance });
+      if (r && t.bi < open) items.push({ kind: 'talent', name: `${t.node.name} (Kd. ${r})`, text: t.node.desc(r, player ? this.nodeK(t.node, d) : k), chance: !!t.node.chance });
     }
     return { name: d.name, lv, tier: d.tier, items };
   },
@@ -125,9 +157,9 @@ export const CommanderMixin = {
     return r;
   },
   // Sevk: hareket hakkı daha hızlı yenilenir
-  apRegen(id) { const d = this.cmdDef(id); return d ? AP_REGEN / (1 + coreStats(d, this.cmdLevel(id)).spd * CORE2.ap) : AP_REGEN; },
+  apRegen(id) { const d = this.cmdDef(id); return d ? AP_REGEN / (1 + this.cmdCore(id).spd * CORE2.ap) : AP_REGEN; },
   // Liderlik: komutanın orduya kattığı ek kapasite
-  cmdCapBonus(id) { const d = id && this.cmdDef(id); return d ? coreStats(d, this.cmdLevel(id)).lead * CORE2.cap : 0; },
+  cmdCapBonus(id) { const d = id && this.cmdDef(id); return d ? this.cmdCore(id).lead * CORE2.cap : 0; },
   apOf(id) { return id ? this.apRec(id).v : 0; },
   // Bir sonraki hakka kalan süre (oyun sn); hak doluysa 0
   apNext(id) { const r = this.apRec(id); return r.v >= AP_MAX ? 0 : Math.max(0, r.last + this.apRegen(id) - this.s.t); },
@@ -167,12 +199,74 @@ export const CommanderMixin = {
     return out;
   },
 
+  // ---------- Temel özellik puanları (oyuncu) ----------
+  // Seviyeyle gelen temel değer + oyuncunun dağıttığı puanlar, Harp Okulu ile büyür
+  cmdCore(id) {
+    const d = this.cmdDef(id), base = coreStats(d, this.cmdLevel(id));
+    const cp = this.s.cmd.lv[id]?.cp || {}, h = 1 + this.acadEff().core, out = {};
+    for (const k of CORE_ORDER) out[k] = Math.round((base[k] + (cp[k] || 0)) * h);
+    return out;
+  },
+  cmdCoreMult(id) {
+    const c = this.cmdCore(id), m = {};
+    for (const k of CORE_ORDER) m[k] = 1 + c[k] * CORE[k].per * PLAYER_CORE;
+    return m;
+  },
+  cmdGuard(id) { return Math.min(GUARD_MAX, this.cmdCore(id).def * GUARD); },
+  coreSpent(id) { const cp = this.s.cmd.lv[id]?.cp || {}; return CORE_ORDER.reduce((n, k) => n + (cp[k] || 0), 0); },
+  coreFree(id) { return corePoints(this.cmdLevel(id)) - this.coreSpent(id); },
+  addCorePoint(id, k, n = 1) {
+    if (!this.s.cmd.owned.includes(id)) return 'Bu komutana sahip değilsin';
+    if (!CORE_ORDER.includes(k)) return 'Özellik yok';
+    n = Math.min(n, this.coreFree(id));
+    if (n <= 0) return 'Özellik puanı yok — komutan seviye atladıkça kazanılır';
+    const rec = (this.s.cmd.lv[id] ||= { lv: 1, xp: 0 });
+    rec.cp ||= {};
+    rec.cp[k] = (rec.cp[k] || 0) + n;
+    this.emit('change');
+    return null;
+  },
+  // Oyuncu komutanlarında yetenek gücü: kademe çarpanı × (sabit ×2 · 🎲 ×1,25)
+  nodeK(node, d) { return tierK(d) * (node.chance ? TALENT_CHANCE : TALENT_STAT); },
+
+  // ---------- Harp Akademisi (hesap çapında) ----------
+  acadRank(k) { return this.s.cmd.acad?.[k] || 0; },
+  acadEff() {
+    const e = { core: 0, wounded: 0, xp: 0, atk: 1, hp: 1, enemyDef: 1 };
+    for (const k of ACAD_ORDER) {
+      const r = this.acadRank(k);
+      if (!r) continue;
+      for (const [x, v] of Object.entries(ACADEMY[k].eff(r))) e[x] = ['atk', 'hp', 'enemyDef'].includes(x) ? e[x] * v : e[x] + v;
+    }
+    return e;
+  },
+  acadCheck(k) {
+    if (!ACADEMY[k]) return 'Yok';
+    const r = this.acadRank(k);
+    if (r >= ACAD_MAX) return 'Azami kademe';
+    if ((this.s.bld.saray || 1) < acadSaray(r)) return `Saray Sv. ${acadSaray(r)} gerekli`;
+    if (!this.canAfford(acadCost(r))) return 'Kaynak yetersiz';
+    return null;
+  },
+  acadUp(k) {
+    const e = this.acadCheck(k);
+    if (e) return e;
+    this.pay(acadCost(this.acadRank(k)));
+    this.s.cmd.acad ||= {};
+    this.s.cmd.acad[k] = this.acadRank(k) + 1;
+    this.log(`🏛️ Harp Akademisi: ${ACADEMY[k].name} Kd. ${this.s.cmd.acad[k]} — ${ACADEMY[k].desc(this.s.cmd.acad[k])}`, 'cmd');
+    this.emit('change');
+    return null;
+  },
+  unspentCore() { return this.s.cmd.owned.reduce((n, id) => n + Math.max(0, this.coreFree(id)), 0); },
+
   // ---------- Yetenek ağacı ----------
   cmdTalents(id) { return this.s.cmd.lv[id]?.tal || {}; },
   // Yalnızca ağaçta var olan düğümler sayılır (kaldırılan düğümlerin puanları kendiliğinden iade edilir)
   talentSpent(id) { const tal = this.cmdTalents(id); return talentNodes(id).reduce((a, t) => a + (tal[t.key] || 0), 0); },
   talentFree(id) { return talentPoints(this.cmdLevel(id)) - this.talentSpent(id); },
-  unspentTalents() { return this.s.cmd.owned.reduce((n, id) => n + Math.max(0, this.talentFree(id)), 0); },
+  unspentTalents() { return this.s.cmd.owned.reduce((n, id) => n + this.pointsFree(id), 0); },
+  pointsFree(id) { return Math.max(0, this.talentFree(id)) + Math.max(0, this.coreFree(id)); },
   talentCheck(id, key) {
     if (!this.s.cmd.owned.includes(id)) return 'Bu komutana sahip değilsin';
     const t = talentNodes(id).find((x) => x.key === key);
@@ -197,7 +291,7 @@ export const CommanderMixin = {
     return null;
   },
   respecCheck(id) {
-    if (this.talentSpent(id) === 0) return 'Dağıtılmış puan yok';
+    if (this.talentSpent(id) === 0 && this.coreSpent(id) === 0) return 'Dağıtılmış puan yok';
     const a = this.cmdArmy(id);
     if (a && a.state !== 'home') return 'Komutan seferde — başkente dönünce sıfırlanabilir';
     if (!this.canAfford(respecCost(this.cmdLevel(id)))) return 'Altın yetersiz';
@@ -208,6 +302,7 @@ export const CommanderMixin = {
     if (e) return e;
     this.pay(respecCost(this.cmdLevel(id)));
     this.s.cmd.lv[id].tal = {};
+    this.s.cmd.lv[id].cp = {};
     this.log(`${this.cmdDef(id).name}'nin yetenekleri sıfırlandı.`, 'cmd');
     this.emit('change');
     return null;
@@ -278,18 +373,34 @@ export const CommanderMixin = {
     this.emit('change');
     return null;
   },
+  // Her komutanın kendi ordusu: önce boş ve komutansız bir ordu kullanılır, yoksa yeni ordu kurulur (sınır yok)
   autoAssign(id) {
-    const a = this.s.armies.find((x) => !x.cmd && x.state === 'home');
-    if (a) a.cmd = id;
+    const cur = this.cmdArmy(id);
+    if (cur) return cur;
+    let a = this.s.armies.find((x) => !x.cmd && x.state === 'home' && unitTotal(x.units) < 1);
+    if (!a) {
+      const k = this.s.armies.length;
+      a = mkArmy(k, `${ROMAN[k] || k + 1}. Ordu`, {});
+      this.s.armies.push(a);
+    }
+    a.cmd = id;
     return a;
   },
+  ensureArmies() { for (const id of this.s.cmd.owned) this.autoAssign(id); },
 
   gainCommander(id) {
     if (!id || this.s.cmd.owned.includes(id) || COMMANDERS[id]?.side !== this.side()) return;
     this.s.cmd.owned.push(id);
     const d = COMMANDERS[id];
     const a = this.autoAssign(id);
-    this.log(`Yeni komutan: ${d.name} (${TIERS[d.tier].name})${a ? ` — ${a.name}'nun başına geçti` : ''}.`, 'big');
+    // Yeni kurulan (boş) orduya komutan maiyetiyle gelir: ordu hemen sefere çıkabilir
+    let retinue = 0;
+    if (a && unitTotal(a.units) < 1) {
+      const R = RETINUE[d.tier] || RETINUE[1];
+      for (const [u, n] of Object.entries(R)) a.units[u] = (a.units[u] || 0) + n;
+      retinue = unitTotal(R);
+    }
+    this.log(`Yeni komutan: ${d.name} (${TIERS[d.tier].name})${a ? ` — ${a.name}'nun başına geçti${retinue ? `, ${retinue} kişilik maiyetiyle` : ''}` : ''}.`, 'big');
     this.emit('change');
   },
 };

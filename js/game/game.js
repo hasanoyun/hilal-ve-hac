@@ -4,15 +4,16 @@ import { UNITS, UNIT_ORDER, UNIT_BARRACKS, emptyUnits, unitTotal } from '../data
 import { BUILDINGS, BUILDING_ORDER, buildCost, buildTime, MAX_LEVEL, MAX_BUILDS, storageCap, unlockAt, START_BUILDINGS } from '../data/buildings.js';
 import { FACTIONS, FACTION_IDS } from '../data/factions.js';
 import { TERRAIN, RES, DEPOSITS } from '../data/terrain.js';
+import { garrisonOf, YIELD_K, DEP_K, CITY_YIELD } from '../data/levels.js';
 const RES_NAMES = { food: 'Erzak', wood: 'Kereste', stone: 'Taş', iron: 'Demir', gold: 'Altın' };
 import { BanditMixin, BANDIT_XP } from './bandits.js';
 import { BANDIT_CHEST, CHESTS } from '../data/season.js';
-import { KY, GRID_KY, MAP_W } from '../data/geo.js';
-import { HEX_W, tileCenter, pixelToTile } from './hex.js';
+import { GRIDS, gridKx, lonLatToPx } from '../data/geo.js';
+import { HEX_W, HEX_SIZE, ROW_H, tileCenter, pixelToTile, hexDistance } from './hex.js';
 import { fight } from './combat.js';
 import { initDiplomacy, DiplomacyMixin } from './diplomacy.js';
 import { initCommanders, CommanderMixin } from './commanders.js';
-import { RaidMixin, isRaid } from './raids.js';
+import { RaidMixin, isRaid, AI_WAR_OVERCAP } from './raids.js';
 import { FieldMixin } from './field.js';
 import { QuestMixin } from './quests.js';
 import { SeasonMixin } from './season.js';
@@ -20,29 +21,38 @@ import { HospitalMixin } from './hospital.js';
 import { MetaMixin } from './meta.js';
 import { AiStrategyMixin } from './aistrategy.js';
 import { DIFFS, diffOf } from '../data/difficulty.js';
+import { baseRelation, pairKey } from '../data/diplomacy.js';
 
 const BASE_TPS = 0.8; // hız 1 ve maliyet 1'de saniyede kaç altıgen (yoğun ızgarada coğrafi hız aynı kalsın)
 const TRAIN_QUEUE = 3; // her kışlada sırada bekleyebilecek eğitim
+const KISLA_MULT = 2;  // Kışla kapasitesi: bir ordunun taban kapasitesinin bu katı
 const SAVE_KEY = 'hilal-ve-hac-save-v1';
 export const VICTORY_CITIES = 20;
-export const WORLD_V = 3; // ızgara sürümü: 1 = ilk harita, 2 = büyük, 3 = daha büyük ve yoğun
+export const CAPITAL_SIEGE_CITIES = 0; // başkent kuşatması: devletin başkentten başka şehri kalmamalı
+export const CAPITAL_SIEGE_LOSS = 0.4;   // … ve en çok sahip olduğu toprağın en az %40'ını kaybetmiş olmalı
+const CAPITAL_CORE = 3;               // başkent düşünce fatihe geçen çevre (altıgen)
+export const WORLD_V = 4; // ızgara sürümü: 1 = ilk harita, 2 = büyük, 3 = daha büyük ve yoğun, 4 = tüm Avrupa
 
-// Eski (küçük ızgaralı) kayıtları yeni haritaya konuma göre taşır.
+// Eski ızgaralı kayıtları yeni haritaya boylam/enleme göre taşır.
 // Sahiplik her yeni altıgenin eski haritadaki karşılığından alınır; ordular başkente döner, yürüyen seferler silinir.
 export function migrateWorld(s, world) {
   if ((s.wv || 1) >= WORLD_V) return false;
-  const oldKy = GRID_KY[s.wv || 1];
-  const f = oldKy / KY;
-  const OLD_COLS = Math.floor((MAP_W * f) / HEX_W);
-  const oldAt = (t) => { const p = pixelToTile(t.x * f, t.y * f); return p.row * OLD_COLS + p.col; };
+  const O = GRIDS[s.wv || 1], okx = gridKx(O);
+  const OLD_COLS = Math.floor(((O.lon1 - O.lon0) * okx) / HEX_W);
+  const OLD_ROWS = Math.floor(((O.lat1 - O.lat0) * O.ky - HEX_SIZE * 0.5) / ROW_H);
+  const oldAt = (t) => {
+    const p = pixelToTile((t.lon - O.lon0) * okx, (O.lat1 - t.lat) * O.ky);
+    return p.col < 0 || p.row < 0 || p.col >= OLD_COLS || p.row >= OLD_ROWS ? -1 : p.row * OLD_COLS + p.col;
+  };
   const newOf = (oi) => {
     const c = tileCenter(oi % OLD_COLS, Math.floor(oi / OLD_COLS));
-    const p = pixelToTile(c.x / f, c.y / f);
+    const q = lonLatToPx(c.x / okx + O.lon0, O.lat1 - c.y / O.ky);
+    const p = pixelToTile(q.x, q.y);
     const i = p.row * world.cols + p.col;
-    return i >= 0 && i < world.tiles.length ? i : null;
+    return p.col >= 0 && p.col < world.cols && i >= 0 && i < world.tiles.length ? i : null;
   };
   const old = s.owner;
-  s.owner = world.tiles.map((t) => (t.terrain === 'su' ? null : old[oldAt(t)] ?? null));
+  s.owner = world.tiles.map((t) => { if (t.terrain === 'su') return null; const k = oldAt(t); return k < 0 ? null : old[k] ?? null; });
   for (const [fid, ci] of Object.entries(world.capitals)) {
     const alive = fid === s.faction || s.ai[fid]?.alive;
     s.owner[ci] = alive ? fid : null;
@@ -59,7 +69,10 @@ export function migrateWorld(s, world) {
   return true;
 }
 
-function mkArmy(id, name, units) {
+// Kışla: eğitilen ve iyileşen askerlerin toplandığı başkent deposu. Askerler buradan istenen komutanın ordusuna atanır.
+export const mkKisla = () => ({ id: -1, name: 'Kışla', units: emptyUnits(), wounded: emptyUnits(), pending: emptyUnits(), state: 'home', cmd: null });
+export const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX', 'XXI', 'XXII', 'XXIII', 'XXIV', 'XXV'];
+export function mkArmy(id, name, units) {
   return { id, name, units: { ...emptyUnits(), ...units }, state: 'home', target: null, path: null, cum: null, el: 0, wounded: emptyUnits(), pending: emptyUnits() };
 }
 
@@ -83,12 +96,12 @@ export function newState(world, fid, diff = 'normal') {
     res: Object.fromEntries(Object.entries({ food: 2500, wood: 2500, stone: 2000, iron: 1500, gold: 600 }).map(([k, v]) => [k, Math.round(v * D.res)])),
     bld, builds: [], tq: [],
     armies: [
-      mkArmy(0, 'I. Ordu', { piyade: 150, okcu: 100, suvari: 60 }),
-      mkArmy(1, 'II. Ordu', { piyade: 80, okcu: 50 }),
-      mkArmy(2, 'III. Ordu', {}),
+      // Her komutanın kendi ordusu vardır; yeni komutan açıldıkça yeni ordu kurulur (sınır yok)
+      mkArmy(0, 'I. Ordu', { piyade: 190, okcu: 120, suvari: 60 }),
     ],
     owner, gar: {}, ai, raids: [], convoys: [], abandon: {}, bandits: {}, banditT: 20, log: [], reports: [], won: false, nextId: 1,
   };
+  state.kisla = mkKisla();
   initDiplomacy(state);
   initCommanders(state);
   return state;
@@ -110,7 +123,18 @@ export class Game {
     this.ownerVersion = 0;
     if (!this.s.dip) initDiplomacy(this.s);
     if (!this.s.cmd) initCommanders(this.s);
+    this.migrateFactions();
     this.migrateCommanders();
+    // Kışla (eski kayıtlar): komutansız ordulardaki askerler Kışla'ya alınır; her komutana bir ordu
+    if (!this.s.kisla) {
+      this.s.kisla = mkKisla();
+      for (const a of this.s.armies) {
+        if (a.cmd || a.state !== 'home') continue;
+        for (const u of UNIT_ORDER) { this.s.kisla.units[u] += (a.units[u] || 0) + (a.pending?.[u] || 0); a.units[u] = 0; if (a.pending) a.pending[u] = 0; }
+      }
+    }
+    for (const u of UNIT_ORDER) { this.s.kisla.units[u] ??= 0; this.s.kisla.wounded[u] ??= 0; this.s.kisla.pending[u] ??= 0; }
+    this.ensureArmies();
     this.s.raids ||= [];
     this.s.convoys ||= [];
     this.s.diff ||= 'normal';
@@ -154,6 +178,27 @@ export class Game {
   on(ev, fn) { (this.ls[ev] ||= []).push(fn); }
   emit(ev, ...a) { (this.ls[ev] || []).forEach((f) => f(...a)); }
 
+  // Sonradan eklenen devletler (eski kayıtlar): başkentleri boşsa haritaya yerleştirilir, gücü diğer rakiplerin ortalamasıyla başlar
+  migrateFactions() {
+    const s = this.s, ais = Object.values(s.ai);
+    const avg = (k, d) => (ais.length ? ais.reduce((n, a) => n + (a[k] || 0), 0) / ais.length : d);
+    for (const f of FACTION_IDS) {
+      if (f === s.faction || s.ai[f]) continue;
+      const ci = this.w.capitals[f];
+      const taken = !!(s.owner[ci] && s.owner[ci] !== f);
+      s.ai[f] = { power: Math.round(avg('power', 250)), palace: Math.max(1, Math.round(avg('palace', 1))), palaceT: 0, next: 3 + Math.random() * 4, hostileCD: 0, alive: !taken };
+      if (!taken) {
+        s.owner[ci] = f;
+        for (const j of this.w.tiles[ci].nb) if (j >= 0 && this.w.tiles[j].terrain !== 'su' && !s.owner[j] && !this.w.tiles[j].city) s.owner[j] = f;
+      }
+      const r = baseRelation(s.faction, f);
+      s.dip.rel[f] = r;
+      s.dip.status[f] = r <= -50 ? 'war' : 'peace';
+      s.dip.warScore[f] = 0;
+      for (const g of Object.keys(s.ai)) if (g !== f && baseRelation(f, g) <= -50) s.dip.aiWar[pairKey(f, g)] ??= 0;
+    }
+  }
+
   get pf() { return this.s.faction; }
   get capIdx() { return this.w.capitals[this.pf]; }
   trait(fid = this.pf) { return FACTIONS[fid].trait; }
@@ -195,19 +240,17 @@ export class Game {
   }
 
   // ---------- Ekonomi ----------
+  // Verim seviyeyle doğrusal: Sv. 300 altıgen Sv. 1'in 300 katı verir (oyuncunun kendi başkenti hariç;
+  // başkentin üretimi saray ve binalardan gelir). Ele geçirilen başkentler tam verim verir.
   tileYield(t) {
     const out = {};
-    if (t.terrain === 'su' || t.capitalOf) return out;
-    const L = Math.min(t.level, 5);
-    for (const [k, v] of Object.entries(TERRAIN[t.terrain].yield)) out[k] = v * L;
-    if (t.river) out.food = (out.food || 0) * 1.25 + 4;
-    if (t.dep) out[t.dep.res] = (out[t.dep.res] || 0) + DEPOSITS[t.dep.res].per * t.dep.lv;
-    if (t.city) {
-      const C = t.city.level;
-      out.food = (out.food || 0) + 10 * C;
-      out.gold = (out.gold || 0) + 8 * C;
-      out.stone = (out.stone || 0) + 4 * C;
-    }
+    if (t.terrain === 'su' || t.capitalOf === this.pf) return out;
+    const V = t.level;
+    for (const [k, v] of Object.entries(TERRAIN[t.terrain].yield)) out[k] = v * V * YIELD_K;
+    if (t.river) out.food = (out.food || 0) * 1.25;
+    if (t.dep) out[t.dep.res] = (out[t.dep.res] || 0) + DEPOSITS[t.dep.res].per * V * DEP_K;
+    if (t.city) for (const [k, v] of Object.entries(CITY_YIELD)) out[k] = (out[k] || 0) + v * V;
+    for (const k in out) out[k] = Math.round(out[k] * 10) / 10;
     return out;
   }
 
@@ -232,8 +275,10 @@ export class Game {
   }
 
   totalTroops() {
-    return this.s.armies.reduce((s, a) => s + unitTotal(a.units) + unitTotal(a.wounded) + unitTotal(a.pending) + unitTotal(this.convoyUnits(a.id)), 0);
+    return unitTotal(this.s.kisla?.units || {}) + this.s.armies.reduce((s, a) => s + unitTotal(a.units) + unitTotal(a.wounded) + unitTotal(a.pending) + unitTotal(this.convoyUnits(a.id)), 0);
   }
+  // aid -1: Kışla
+  armyById(aid) { return +aid === -1 ? this.s.kisla : this.s.armies[aid]; }
   cap(fid = this.pf) {
     const lvl = fid === this.pf ? this.s.bld.saray : (this.s.ai[fid]?.palace || 1);
     // Harita büyüdükçe sınır da büyür (ilk sürüm: 8 + 4·Sv + 2·şehir)
@@ -241,7 +286,11 @@ export class Game {
   }
   // Ordu kapasitesi: 300 + tüm kışlaların seviye toplamı × 40 (5 kışla Sv.10 → 2.300)
   // Ordu kapasitesi: kışlalardan gelen taban + komutanın Liderliği (a verilirse)
-  armyCap(a = null) { const b = this.s.bld; return 300 + 40 * ((b.kisla || 0) + (b.atis || 0) + (b.ahir || 0) + (b.atolye || 0) + (b.ocak || 0)) + (a?.cmd ? this.cmdCapBonus(a.cmd) : 0); }
+  armyCap(a = null) {
+    const b = this.s.bld, base = 300 + 40 * ((b.kisla || 0) + (b.atis || 0) + (b.ahir || 0) + (b.atolye || 0) + (b.ocak || 0));
+    if (a && a.id === -1) return base * KISLA_MULT; // Kışla iki ordu kadar asker barındırır
+    return base + (a?.cmd ? this.cmdCapBonus(a.cmd) : 0);
+  }
   canAfford(cost) { return Object.entries(cost).every(([k, v]) => this.s.res[k] >= v); }
   pay(cost) { for (const [k, v] of Object.entries(cost)) this.s.res[k] -= v; }
 
@@ -271,17 +320,17 @@ export class Game {
 
   // ---------- Eğitim ----------
   // Seçkin birlik sınırı: ordu başına Seçkin Ocak seviyesi × 60 (Sv. 10 → 600, tam ordunun ~dörtte biri)
-  eliteCap() { return 60 * (this.s.bld.ocak || 0); }
+  eliteCap(a = null) { return 60 * (this.s.bld.ocak || 0) * (a && a.id === -1 ? KISLA_MULT : 1); }
   eliteLoad(a) {
     const queued = this.s.tq.filter((q) => q.aid === a.id && q.unit === 'ozel').reduce((s, q) => s + q.n, 0);
     return (a.units.ozel || 0) + (a.wounded.ozel || 0) + (a.pending.ozel || 0) + (this.convoyUnits(a.id).ozel || 0) + queued;
   }
   // Seçili birimden en çok kaç asker eğitilebilir: ordu kapasitesi, seçkin sınırı ve kaynaklar
   trainMax(aid, unit) {
-    const a = this.s.armies[aid];
+    const a = this.armyById(aid);
     if (!this.s.bld[UNIT_BARRACKS[unit]]) return 0;
     let m = this.armyCap(a) - this.armyLoad(a);
-    if (unit === 'ozel') m = Math.min(m, this.eliteCap() - this.eliteLoad(a));
+    if (unit === 'ozel') m = Math.min(m, this.eliteCap(a) - this.eliteLoad(a));
     for (const [k, v] of Object.entries(this.unitDef(unit).cost)) m = Math.min(m, Math.floor(this.s.res[k] / v));
     return Math.max(0, m);
   }
@@ -301,12 +350,52 @@ export class Game {
     const queued = this.s.tq.filter((q) => q.aid === a.id).reduce((s, q) => s + q.n, 0);
     return unitTotal(a.units) + unitTotal(a.wounded) + unitTotal(a.pending) + unitTotal(this.convoyUnits(a.id)) + queued;
   }
+  // ---------- Kışla → komutan orduları ----------
+  // Başkentteki ordunun askerlerini 'want' bileşimine getirir (fark Kışla'dan alınır ya da Kışla'ya bırakılır).
+  // Sahadaki (konuşlanmış) orduya yalnızca ekleme yapılır: askerler takviye kafilesiyle yola çıkar.
+  musterCheck(aid, want) {
+    const a = this.s.armies[aid], K = this.s.kisla;
+    if (!a || !a.cmd) return 'Ordu yok';
+    if (a.state !== 'home' && a.state !== 'guard') return 'Ordu yolda — durunca asker atayabilirsin';
+    const field = a.state === 'guard';
+    let add = 0;
+    for (const u of UNIT_ORDER) {
+      const d = (want[u] || 0) - (field ? 0 : a.units[u] || 0);
+      if (field && d < 0) return 'Sahadaki ordudan asker geri alınamaz — önce başkente dön';
+      if (d > (K.units[u] || 0)) return `Kışla'da yeterli ${this.unitName(u)} yok`;
+      add += d;
+    }
+    const total = field ? this.armyLoad(a) + add : this.armyLoad(a) - unitTotal(a.units) + UNIT_ORDER.reduce((n, u) => n + (want[u] || 0), 0);
+    if (total > this.armyCap(a)) return `${a.name} kapasitesi yetmiyor (${this.armyCap(a)})`;
+    const elite = field ? this.eliteLoad(a) + (want.ozel || 0) : this.eliteLoad(a) - (a.units.ozel || 0) + (want.ozel || 0);
+    if (elite > this.eliteCap(a) && (want.ozel || 0) > (field ? 0 : a.units.ozel || 0)) return `Seçkin birlik sınırı (${this.eliteCap(a)})`;
+    if (field && add < 1) return 'Gönderilecek asker seç';
+    if (field && !this.findPath(this.capIdx, a.target)) return 'Yol bulunamadı';
+    return null;
+  }
+  muster(aid, want) {
+    const e = this.musterCheck(aid, want);
+    if (e) return e;
+    const a = this.s.armies[aid], K = this.s.kisla;
+    if (a.state === 'guard') {
+      for (const u of UNIT_ORDER) { const n = want[u] || 0; K.units[u] -= n; a.pending[u] += n; }
+      return this.reinforce(aid);
+    }
+    for (const u of UNIT_ORDER) {
+      const d = (want[u] || 0) - (a.units[u] || 0);
+      K.units[u] -= d; a.units[u] += d;
+    }
+    this.log(`${a.name}: ${this.cmdDef(a.cmd).name} komutasında ${unitTotal(a.units)} asker.`, 'train');
+    this.emit('change');
+    return null;
+  }
+
   trainCheck(aid, unit, n) {
-    const a = this.s.armies[aid];
+    const a = this.armyById(aid);
     const bk = UNIT_BARRACKS[unit];
     if (!this.s.bld[bk]) return `Önce ${BUILDINGS[bk].name} inşa et`;
-    if (this.armyLoad(a) + n > this.armyCap(a)) return 'Ordu kapasitesi dolu (kışlaları yükselt ya da Liderliği yüksek bir komutan ata)';
-    if (unit === 'ozel' && this.eliteLoad(a) + n > this.eliteCap()) return `Seçkin birlik sınırı dolu (ordu başına ${this.eliteCap()}; Seçkin Ocak'ı yükselt)`;
+    if (this.armyLoad(a) + n > this.armyCap(a)) return a.id === -1 ? 'Kışla dolu — askerleri komutanların ordularına ata ya da kışlaları yükselt' : 'Ordu kapasitesi dolu (kışlaları yükselt ya da Liderliği yüksek bir komutan ata)';
+    if (unit === 'ozel' && this.eliteLoad(a) + n > this.eliteCap(a)) return `Seçkin birlik sınırı dolu (${this.eliteCap(a)}; Seçkin Ocak'ı yükselt)`;
     if (n < 1) return 'Adet seç';
     if (this.s.tq.filter((q) => q.unit === unit).length >= TRAIN_QUEUE) return `${BUILDINGS[UNIT_BARRACKS[unit]].name} sırası dolu (en çok ${TRAIN_QUEUE})`;
     if (!this.canAfford(this.trainCost(unit, n))) return 'Kaynak yetersiz';
@@ -439,6 +528,22 @@ export class Game {
     }
     return false;
   }
+  // ---------- Başkent kuşatması ----------
+  // Bir devletin başkentine ancak başkentten başka şehri kalmayınca VE en çok sahip olduğu toprağın %40'ını
+  // kaybedince saldırılabilir. Toprağı küçülen devletin başkenti zayıflar (capitalMorale, en az %25) — böylece
+  // hem oyuncu hem yapay zekâ çöken devletleri bitirebilir. (Toprağın yarısı gidince garnizon ×0,35.)
+  // Oyuncunun kendi başkenti hiçbir zaman düşmez. Daha önce el değiştirmiş bir başkent sıradan şehir gibidir.
+  otherCities(fid) { return Math.max(0, (this.count[fid]?.cities || 0) - 1); }
+  capitalLocked(i) {
+    const t = this.w.tiles[i], o = this.s.owner[i];
+    if (!t.capitalOf || o !== t.capitalOf) return false;
+    return o === this.pf || this.otherCities(o) > CAPITAL_SIEGE_CITIES || this.landLost(o) < CAPITAL_SIEGE_LOSS;
+  }
+  capitalLockText(i) {
+    const o = this.s.owner[i], n = this.otherCities(o);
+    const lost = Math.round(this.landLost(o) * 100);
+    return `${FACTIONS[o].short} başkenti henüz kuşatılamaz: önce diğer şehirlerini al (${n} kaldı) ve toprağının en az %${Math.round(CAPITAL_SIEGE_LOSS * 100)}'ını kaybettir (şu an %${lost})`;
+  }
   attackCheck(i) {
     const t = this.w.tiles[i];
     if (t.terrain === 'su') return 'Deniz bölgesi';
@@ -449,6 +554,7 @@ export class Game {
     const o = this.s.owner[i];
     if (o && this.status(o) === 'ally') return `${FACTIONS[o].short} müttefikin — saldıramazsın`;
     if (o && this.status(o) !== 'war') return `${FACTIONS[o].short} ile barıştasın — önce savaş ilan etmelisin`;
+    if (this.capitalLocked(i)) return this.capitalLockText(i);
     if (this.count[this.pf].tiles >= this.cap()) return 'Toprak sınırı dolu — Saray\'ı yükselt';
     return null;
   }
@@ -475,9 +581,21 @@ export class Game {
     if (!e) return 1;
     return (e.terrain?.[tile.terrain] || 1) * (e.coast && tile.coastal ? e.coast : 1);
   }
+  capitalMorale(fid) {
+    const ai = this.s.ai[fid];
+    if (!ai) return 1;
+    const now = this.count[fid]?.tiles || 0, peak = Math.max(ai.peak || 0, now, 1);
+    return Math.max(0.25, Math.min(1, Math.pow(now / peak, 1.5)));
+  }
+  // Devletin en büyük hâline göre kaybettiği toprak oranı
+  landLost(fid) {
+    const ai = this.s.ai[fid], now = this.count[fid]?.tiles || 0;
+    return ai ? Math.max(0, 1 - now / Math.max(ai.peak || 0, now, 1)) : 0;
+  }
   baseGarrison(t, o) {
-    let n = 28 * Math.pow(t.level, 1.8);
+    let n = garrisonOf(t.tier);
     if (o && this.s.ai[o]) n *= 1 + 0.12 * this.s.ai[o].palace;
+    if (o && t.capitalOf === o && this.s.ai[o]) n *= this.capitalMorale(o);
     const mix = TERRAIN[t.terrain].mix;
     const u = emptyUnits();
     for (const k in mix) u[k] = Math.round(n * mix[k]);
@@ -591,14 +709,14 @@ export class Game {
       }
       if (r.win) {
         if (this.reachable(i, this.pf) && this.count[this.pf].tiles < this.cap()) {
-          const fallen = t.capitalOf && t.capitalOf !== this.pf ? t.capitalOf : null;
+          const fallen = t.capitalOf && t.capitalOf === o && o !== this.pf ? o : null;
           this.setOwner(i, this.pf);
           captured = true;
           if (o && this.s.dip.warScore[o] !== undefined) this.s.dip.warScore[o] += t.city ? 3 : 1;
           if (t.city) this.s.stats.cityCaptures++;
           this.passAdd(5, 'tiles');
           if (t.city) this.passAdd(40, 'cities');
-          if (fallen) this.eliminate(fallen);
+          if (fallen) this.eliminate(fallen, this.pf);
         } else {
           this.s.gar[i] = { u: emptyUnits(), until: this.s.t + 60 };
           note = banditLv ? 'Eşkıya kampı dağıtıldı. Bölge sınırında olmadığı için toprağına katılmadı; ordun burada bekliyor.' : 'Bölge temizlendi ama bağlantı ya da toprak sınırı yüzünden alınamadı.';
@@ -692,6 +810,7 @@ export class Game {
     if (d.bandit) out.push(`☠ Eşkıya kampı Sv. ${d.bandit}: garnizona +${unitTotal(this.banditUnits(d.bandit))} asker`);
     if (this.s.gar[i] && this.s.gar[i].until > this.s.t && o !== this.pf) out.push('⏳ Önceki savaştan kalan yaralı garnizon');
     if (o && this.s.ai[o]) out.push(`🏰 ${FACTIONS[o].short} sarayı Sv. ${this.s.ai[o].palace}: garnizon +%${12 * this.s.ai[o].palace}`);
+    if (o && t.capitalOf === o && this.s.ai[o] && this.capitalMorale(o) < 1) out.push(`🏚️ Toprak kaybı: başkent garnizonu ×${this.capitalMorale(o).toFixed(2).replace('.', ',')}`);
     if (o === this.pf) {
       if (this.s.bld.sur) out.push(`🧱 Surlar binası Sv. ${this.s.bld.sur}: garnizon +%${15 * this.s.bld.sur}`);
       if (t.nb.includes(this.capIdx)) out.push('🏰 Başkente komşu: garnizon ×2');
@@ -712,14 +831,32 @@ export class Game {
     this.emit('change');
   }
 
-  eliminate(fid) {
+  // Başkent düştü: devlet yıkılır. Başkentin CAPITAL_CORE altıgen çevresi fatihe geçer (toprak sınırı el verdikçe);
+  // kalan şehirler tam garnizonlu bağımsız beyliklere, diğer topraklar sahipsiz araziye döner.
+  eliminate(fid, by = null) {
     if (this.s.ai[fid]) this.s.ai[fid].alive = false;
     this.onEliminated(fid);
-    this.s.stats.capitals++;
-    this.s.owner.forEach((o, i) => { if (o === fid) this.s.owner[i] = null; });
+    if (by === this.pf) this.s.stats.capitals++;
+    const tiles = this.w.tiles, cap = tiles[this.w.capitals[fid]];
+    const mine = [];
+    this.s.owner.forEach((o, i) => { if (o === fid) mine.push(i); });
+    // Fatih önce başkente yakın olanları alır
+    mine.sort((a, b) => hexDistance(tiles[a].col, tiles[a].row, cap.col, cap.row) - hexDistance(tiles[b].col, tiles[b].row, cap.col, cap.row));
+    let room = by ? Math.max(0, this.cap(by) - (this.count[by]?.tiles || 0)) : 0;
+    let annexed = 0, freed = 0;
+    for (const i of mine) {
+      const t = tiles[i];
+      const core = by && room > 0 && hexDistance(t.col, t.row, cap.col, cap.row) <= CAPITAL_CORE;
+      this.s.owner[i] = core ? by : null;
+      delete this.s.gar[i];
+      if (core) { room--; annexed++; } else if (t.city) freed++;
+    }
     this.recount();
     this.emit('owner', -1, fid, null);
-    this.log(`${FACTIONS[fid].name} yıkıldı! Başkenti artık senin.`, 'big');
+    const F = FACTIONS[fid];
+    if (by === this.pf) this.log(`${F.name} yıkıldı! Başkenti ve çevresindeki ${annexed} bölge senin${freed ? `; ${freed} şehri bağımsız beyliğe dönüştü` : ''}.`, 'big');
+    else if (by) this.log(`${F.name}, ${FACTIONS[by].short} tarafından yıkıldı! ${FACTIONS[by].short} başkentini ve çevresini aldı${freed ? `; ${freed} şehri bağımsızlığını ilan etti` : ''}.`, 'big');
+    else this.log(`${F.name} yıkıldı.`, 'big');
   }
 
   // ---------- Yapay zekâ ----------
@@ -731,6 +868,7 @@ export class Game {
     for (const [fid, a] of Object.entries(this.s.ai)) {
       if (!a.alive) continue;
       const cnt = this.count[fid];
+      a.peak = Math.max(a.peak || 0, cnt.tiles);
       // İnsan hızı: güç, toprakla doğrusal değil yavaşça büyür
       const D = this.diff();
       a.power += dt * (2 + Math.sqrt(cnt.tiles) * 0.9 + a.palace * 0.5) * D.grow;
@@ -749,8 +887,11 @@ export class Game {
 
   aiExpand(fid, a) {
     const marching = this.marchesOf(fid);
-    if (this.count[fid].tiles + marching.length >= this.cap(fid)) return;
-    if (marching.length >= this.aiMaxMarches(a)) return;
+    // Toprak sınırına dayanan devlet yalnızca savaştığı düşmanlarına saldırmayı sürdürür (sınırın %25 üstüne kadar)
+    const used = this.count[fid].tiles + marching.length, cap = this.cap(fid);
+    const atCap = used >= cap;
+    if (used >= cap * AI_WAR_OVERCAP) return;
+    if (Math.max(marching.length, this.aiBusy(a)) >= this.aiMaxMarches(a)) return;
     const targeted = new Set(marching.map((r) => r.target));
     const owner = this.s.owner, tiles = this.w.tiles;
     const seen = new Set(), cands = [];
@@ -758,7 +899,7 @@ export class Game {
       if (j < 0 || seen.has(j)) return;
       seen.add(j);
       const tj = tiles[j];
-      if (tj.terrain === 'su' || owner[j] === fid || tj.capitalOf || targeted.has(j)) return;
+      if (tj.terrain === 'su' || owner[j] === fid || this.capitalLocked(j) || (tj.capitalOf && !owner[j]) || targeted.has(j)) return;
       cands.push(j);
     };
     for (let i = 0; i < owner.length; i++) {
@@ -777,14 +918,19 @@ export class Game {
         if (this.s.raids.some((r) => r.state === 'out' && isRaid(r) && (r.fid === fid || r.target === j))) continue;
       }
       else if (o && !this.atWar(fid, o)) continue;
+      if (atCap && (!o || o === this.pf)) continue;
       const def = this.defenseValue(j);
-      if (def > a.power * 0.9) continue;
-      // Şehirlere ancak açık bir üstünlükle saldırır (insan oyuncu gibi)
-      if (tiles[j].city && def > a.power * 0.5) continue;
+      // Savaştığı bir yapay zekâya karşı büyüklük üstünlüğü cesaret verir: gücü toprak oranıyla çarpılır (en çok ×4)
+      const dom = o && o !== this.pf ? Math.min(4, Math.max(1, this.count[fid].tiles / Math.max(1, this.count[o].tiles))) : 1;
+      const eff = a.power * dom;
+      // Şehirlere ancak açık bir üstünlükle saldırır; kuşatılabilir (çöken) bir başkent bitirici fırsattır.
+      const siege = tiles[j].capitalOf && tiles[j].capitalOf === o;
+      if (def > eff * (siege ? 4 : tiles[j].city ? (dom > 1.3 ? 0.9 : 0.5) : 0.9)) continue;
       const tj = tiles[j];
       const val = Object.values(this.tileYield(tj)).reduce((s, v) => s + v, 0) / 10 + (tj.city ? 8 : 0);
       let sc = val - def / 60 + Math.random() * 3;
       if (o && o !== this.pf) sc += 3; // savaştaki düşmanın toprağı
+      if (siege) sc += 12;              // çöken devletin başkenti: bitirici darbe
       if (o && this.status(fid) === 'ally' && this.atWar(this.pf, o)) sc += 4; // müttefik, ortak düşmana odaklanır
       sc += this.aiStrategicBonus(fid, j, o); // geri alma, şehir koruma, önünü kesme
       if (sc > bs) { bs = sc; best = j; bdef = def; }
@@ -878,10 +1024,10 @@ export class Game {
     }
     for (const q of doneT) {
       s.tq = s.tq.filter((x) => x !== q);
-      const a = s.armies[q.aid];
+      const a = this.armyById(q.aid) || s.kisla;
       if (a.state === 'home') a.units[q.unit] += q.n; else a.pending[q.unit] += q.n;
       if (this.away) this.away.trained += q.n;
-      this.log(`${q.n} ${this.unitName(q.unit)} ${a.name} için hazır.`, 'train');
+      this.log(`${q.n} ${this.unitName(q.unit)} ${a.id === -1 ? "Kışla'da hazır" : `${a.name} için hazır`}.`, 'train');
       this.emit('change');
     }
   }

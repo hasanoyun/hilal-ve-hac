@@ -72,6 +72,20 @@ export const STARTERS = {
   abbasi:   { name: 'Bağdat Şıhnesi', title: 'Halife ordusu komutanı' },
   sicilya:  { name: 'Brindisili Margaritus', title: 'Norman amirali' },
   bulgar:   { name: 'Kaloyan', title: 'Asen kardeşlerin küçüğü' },
+  idil:      { name: 'Bilär Emiri', title: 'İdil Bulgar ordusunun başı' },
+  muvahhid:  { name: 'Muvahhid Seyyidi', title: 'Halife ailesinden komutan' },
+  benigania: { name: 'Şerefeddin Karakuş', title: 'Trablusgarp\'ın Ermeni memlük fatihi' },
+  fransa:    { name: 'III. Hugues', title: 'Burgonya dükü' },
+  ingiltere: { name: 'William Marshal', title: 'Angevin şövalyesi' },
+  almanya:   { name: 'Swabyalı Friedrich', title: 'Barbarossa\'nın oğlu' },
+  kastilya:  { name: 'Diego López de Haro', title: 'Biskaya lordu' },
+  aragon:    { name: 'Zaragoza Seneşali', title: 'Aragon kraliyet seneşali' },
+  portekiz:  { name: 'Gualdim Pais', title: 'Tomar\'ın savunucusu' },
+  danimarka: { name: 'Absalon', title: 'Lund başpiskoposu' },
+  norvec:    { name: 'Birkebeiner Önderi', title: 'Sverre\'nin muhafız başı' },
+  isvec:     { name: 'Birger Brosa', title: 'İsveç jarlı' },
+  polonya:   { name: 'Krakov Palatini', title: 'Dükün voyvodası' },
+  vladimir:  { name: 'Vladimir Tısyatskisi', title: 'Knez ordusunun binbaşısı' },
 };
 // Başlangıç komutanlarının saygı eşyaları (devlete göre)
 export const STARTER_ITEMS = {
@@ -85,6 +99,20 @@ export const STARTER_ITEMS = {
   abbasi:   { name: 'Halife Fermanı', icon: '📜', desc: 'Halife en-Nâsır\'ın ordu komutanına verdiği yetki fermanı.' },
   sicilya:  { name: 'Amiral Pusulası', icon: '🧭', desc: 'Brindisili Margaritus\'un Norman donanmasını yönettiği pusula.' },
   bulgar:   { name: 'Asen Tacı', icon: '👑', desc: 'Asen kardeşlerin Tırnova\'da taktığı ayaklanma tacı.' },
+  idil:      { name: 'Samur Kürkü', icon: '🦊', desc: 'İdil ticaret yolunun en değerli malı: kuzey ormanlarının samur kürkü.' },
+  muvahhid:  { name: 'Tevhid Sancağı', icon: '🏳️', desc: 'Muvahhidlerin birlik ilkesini taşıyan beyaz sancak.' },
+  benigania: { name: 'Peçe', icon: '🧣', desc: 'Murâbıt Sanhâce savaşçılarının yüzlerini örten mavi peçe.' },
+  fransa:    { name: 'Oriflamme', icon: '🚩', desc: 'Fransız krallarının savaşta açtığı kızıl sancak.' },
+  ingiltere: { name: 'Plantagenet Mührü', icon: '📜', desc: 'Angevin hanedanının üç aslanlı mührü.' },
+  almanya:   { name: 'Kartal Sancağı', icon: '🦅', desc: 'İmparatorluk kartalını taşıyan Hohenstaufen sancağı.' },
+  kastilya:  { name: 'Kale Kalkanı', icon: '🏰', desc: 'Kastilya\'nın kale armalı kalkanı.' },
+  aragon:    { name: 'Dört Çizgili Sancak', icon: '🎌', desc: 'Barselona kontlarının altın-kızıl çizgili sancağı.' },
+  portekiz:  { name: 'Tomar Anahtarı', icon: '🗝️', desc: '1190 kuşatmasına dayanan Tomar kalesinin anahtarı.' },
+  danimarka: { name: 'Absalon\'un Asası', icon: '🪄', desc: 'Savaşçı başpiskoposun Baltık seferlerinde taşıdığı asa.' },
+  norvec:    { name: 'Huş Kabuğu Tozluk', icon: '🥾', desc: 'Birkebeinerlere adını veren huş kabuğundan tozluk.' },
+  isvec:     { name: 'Jarl Yüzüğü', icon: '💍', desc: 'İsveç jarlının mühür yüzüğü.' },
+  polonya:   { name: 'Piast Kılıcı', icon: '⚔️', desc: 'Piast dükleri arasında elden ele geçen kılıç.' },
+  vladimir:  { name: 'Altın Kapı Anahtarı', icon: '🗝️', desc: 'Vladimir\'in Altın Kapısı\'nın anahtarı.' },
 };
 
 // Saygınlık: komutanın kendine özel eşyasından 3 tane → oynanabilir (Saygı I), 6 → Saygı II, 9 → Saygı III.
@@ -106,6 +134,9 @@ export const SIDES = {
 export const FACTION_SIDE = {
   selcuklu: 'hilal', eyyubi: 'hilal', abbasi: 'hilal',
   bizans: 'hac', hacli: 'hac', venedik: 'hac', macar: 'hac', gurcu: 'hac', sicilya: 'hac', bulgar: 'hac',
+  idil: 'hilal', muvahhid: 'hilal', benigania: 'hilal',
+  fransa: 'hac', ingiltere: 'hac', almanya: 'hac', kastilya: 'hac', aragon: 'hac', portekiz: 'hac',
+  danimarka: 'hac', norvec: 'hac', isvec: 'hac', polonya: 'hac', vladimir: 'hac',
 };
 
 // pair: karşı cephedeki aynı yuvadaki komutan (eski kayıtları taşımak için)

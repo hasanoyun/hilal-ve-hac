@@ -27,7 +27,7 @@ export const hasArt = (key) => !!MAN[key];
 // Harita görselleri (arazi dokuları, kaleler, kaynak simgeleri) Canvas'a çizileceği için önceden yüklenir.
 const IMG = {};
 export async function loadMapArt() {
-  const keys = Object.keys(MAN).filter((k) => typeof MAN[k] === 'string' && /^(terrain|map|ui|march)\//.test(k));
+  const keys = Object.keys(MAN).filter((k) => typeof MAN[k] === 'string' && /^(terrain|map|ui|march|flags)\//.test(k));
   await Promise.all(keys.map((k) => new Promise((res) => {
     const im = new Image();
     im.onload = () => { IMG[k] = im; res(); };
@@ -60,3 +60,18 @@ export const itemKey = (id, fid) => `items/${id === 'starter' ? `starter_${fid}`
 // Seçkin birlik devlete özeldir; diğerlerinde önce devletin kendine has birliği (ör. units/suvari_selcuklu), yoksa genel birlik
 export const unitKey = (t, fid) => (t === 'ozel' ? `units/ozel_${fid}` : fid ? [`units/${t}_${fid}`, `units/${t}`] : `units/${t}`);
 export const chestKey = (t) => `chests/${t}`;
+// Sandık simgesi: sandığın görseli (yoksa emoji). cls: 'inl' satır içi, 'cic' kart, 'big' büyük
+export function chestIco(t, cls = '') {
+  const C = CHESTS[t], src = artSrc(chestKey(t));
+  if (!C) return '';
+  return src ? `<img class="chest-ico ${cls}" src="${src}" alt="${C.name}" title="${C.name}">` : `<span class="chest-emo ${cls}">${C.icon}</span>`;
+}
+
+// Devlet bayrağı (assets/flags); yoksa devlet renginde küçük nokta
+import { FACTIONS } from '../data/factions.js';
+import { CHESTS } from '../data/season.js';
+export function flagIco(fid, cls = '') {
+  const src = artSrc(`flags/${fid}`), f = FACTIONS[fid];
+  if (src) return `<img class="flag ${cls}" src="${src}" alt="" title="${f?.short || ''}">`;
+  return `<i class="dot ${cls}" style="background:${f?.color || '#999'}"></i>`;
+}

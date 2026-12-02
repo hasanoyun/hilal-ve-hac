@@ -67,6 +67,13 @@ export function drawCastle(ctx, x, y, s, capital) {
   ctx.restore();
 }
 
+// Altıgenin seviye görseli: boş arazide doğa yoğunlaşır (seyrek ağaç → sık kadim orman, düz kum → büyük kumullar…);
+// kaynak yataklarında seviyeye göre yerleşim (kulübe → kale); şehirlerin zemini Sv. 1 doğa.
+export function levelKey(t) {
+  if (t.dep && !t.city) return `terrain/${t.terrain}_${t.level}`;
+  return `terrain/${t.terrain}_n${t.city ? 1 : t.level}`;
+}
+
 // rect: dünyanın çizilecek parçası (büyük harita GPU doku sınırına sığsın diye parçalara bölünür)
 export function renderTerrainCanvas(world, scale = 2, rect = { x: 0, y: 0, w: world.width, h: world.height }) {
   const c = document.createElement('canvas');
@@ -93,10 +100,14 @@ export function renderTerrainCanvas(world, scale = 2, rect = { x: 0, y: 0, w: wo
     ctx.fillStyle = shade(col, t.terrain === 'su' ? 0.98 + rand01(t.col, t.row, 9) * 0.04 : v);
     ctx.beginPath(); hexPath(ctx, t.x, t.y, HEX_SIZE + 0.6); ctx.fill();
     // Arazi dokusu (görsel varsa): altıgene kırpılır; tekrar göze batmasın diye rastgele çevrilir ve kaydırılır
-    const img = mapImg(`terrain/${t.terrain}`);
+    // Seviye görseli (levelKey): boş arazide doğanın yoğunluğu, kaynak yatağında yerleşim.
+    const lvImg = t.terrain !== 'su' ? mapImg(levelKey(t)) : null;
+    const img = lvImg || mapImg(`terrain/${t.terrain}`);
     if (img) {
-      const s = HEX_SIZE * 2.3, fx = rand01(t.col, t.row, 31) < 0.5 ? -1 : 1;
-      const ox = (rand01(t.col, t.row, 32) - 0.5) * s * 0.25, oy = (rand01(t.col, t.row, 33) - 0.5) * s * 0.25;
+      const s = HEX_SIZE * (lvImg ? 2.05 : 2.3), fx = rand01(t.col, t.row, 31) < 0.5 ? -1 : 1;
+      // Seviye görselleri ortalanır (yapılar kesilmesin); düz doku rastgele kaydırılır
+      const k = lvImg ? 0.06 : 0.25;
+      const ox = (rand01(t.col, t.row, 32) - 0.5) * s * k, oy = (rand01(t.col, t.row, 33) - 0.5) * s * k;
       ctx.save();
       ctx.beginPath(); hexPath(ctx, t.x, t.y, HEX_SIZE + 0.6); ctx.clip();
       ctx.globalAlpha = t.terrain === 'su' ? 0.55 : 1;
@@ -136,7 +147,7 @@ export function renderTerrainCanvas(world, scale = 2, rect = { x: 0, y: 0, w: wo
 
   // Süslemeler
   for (const t of vis) {
-    if (t.city || (mapImg(`terrain/${t.terrain}`) && t.terrain !== 'dag')) continue; // görselli arazide çizim süslemesi yok (dağ zirveleri okunurluk için kalır)
+    if (t.city || mapImg(levelKey(t)) || (mapImg(`terrain/${t.terrain}`) && t.terrain !== 'dag')) continue; // görselli arazide çizim süslemesi yok (dağ zirveleri okunurluk için kalır)
     const r = (k) => rand01(t.col, t.row, 20 + k) - 0.5;
     const { x, y } = t;
     switch (t.terrain) {
@@ -201,6 +212,9 @@ export function renderTerrainCanvas(world, scale = 2, rect = { x: 0, y: 0, w: wo
   const seaLabels = [
     ['A K D E N İ Z', 24.5, 33.6, 22], ['K A R A D E N İ Z', 34.5, 43.3, 20], ['E G E', 25.2, 37.4, 13],
     ['A D R İ Y A T İ K', 16.2, 42.6, 11, -0.62], ['HAZAR', 50.0, 41.8, 12, 1.45], ['İ Y O N', 19.0, 37.5, 12],
+    ['A T L A S  O K Y A N U S U', -9.0, 47.5, 22, -1.2], ['K U Z E Y  D E N İ Z İ', 3.5, 56.0, 18], ['B A L T I K', 19.2, 56.2, 16, -0.5],
+    ['B İ S K A Y', -4.5, 45.6, 13], ['T İ R E N', 12.0, 40.0, 13], ['N O R V E Ç  D E N İ Z İ', 2.0, 65.5, 20],
+    ['B A R E N T S', 40.0, 70.3, 18], ['A L B O R A N', -3.0, 36.2, 9], ['B O T N İ', 20.0, 62.0, 11, -1.0],
   ];
   for (const [txt, lon, lat, size, rot = 0] of seaLabels) {
     const p = G.lonLatToPx(lon, lat);
@@ -212,11 +226,34 @@ export function renderTerrainCanvas(world, scale = 2, rect = { x: 0, y: 0, w: wo
     ctx.restore();
   }
 
-  // Şehir simgeleri
+  // Seviye rozeti (yatakların rozeti kendi simgesinde). Seviye görseli olmayan arazide küçük yerleşim simgesi.
+  const LV_ICON = { 3: 11, 5: 14, 15: 18, 25: 21, 50: 23 };
+  const LV_COL = { 1: '#b8ad94', 3: '#c9b98f', 5: '#d8c27a', 15: '#e3b54a', 25: '#e89b3a', 50: '#e5673a' };
+  for (const t of vis) {
+    if (t.city || t.terrain === 'su' || !LV_COL[t.level]) continue;
+    const img = !mapImg(levelKey(t)) && LV_ICON[t.level] && mapImg(`map/lv${t.level}`);
+    if (img) {
+      const s = t.dep ? Math.min(LV_ICON[t.level], 17) : LV_ICON[t.level];
+      const h = (s * img.height) / img.width, base = t.y + (t.dep ? -1 : 3);
+      ctx.drawImage(img, t.x - s / 2, base - h, s, h);
+    }
+    if (!t.dep) {
+      const txt = String(t.level), w = txt.length > 1 ? 11 : 8, y = t.y + HEX_SIZE * 0.52;
+      ctx.fillStyle = 'rgba(25,16,8,0.72)';
+      ctx.beginPath(); ctx.roundRect(t.x - w / 2, y - 3.6, w, 7.2, 3.6); ctx.fill();
+      ctx.fillStyle = LV_COL[t.level];
+      ctx.font = 'bold 5.6px Inter, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(txt, t.x, y + 0.3);
+    }
+  }
+
+  // Şehir simgeleri: seviye büyüdükçe kale büyür (25 · 50 · 200 · başkent 300)
+  const CITY_SIZE = { 25: 21, 50: 26, 200: 31, 300: 35 };
   for (const t of vis) {
     if (!t.city) continue;
     const ci = mapImg(t.capitalOf ? 'map/capital' : 'map/castle') || mapImg('map/castle');
-    if (ci) { const s = t.capitalOf ? 34 : 27; ctx.drawImage(ci, t.x - s / 2, t.y - s * 0.62, s, s); }
+    if (ci) { const s = CITY_SIZE[t.level] || 27; ctx.drawImage(ci, t.x - s / 2, t.y - s * 0.62, s, s); }
     else drawCastle(ctx, t.x, t.y - 1, t.capitalOf ? 13 : 10, !!t.capitalOf);
   }
 
@@ -233,11 +270,12 @@ export function renderTerrainCanvas(world, scale = 2, rect = { x: 0, y: 0, w: wo
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     if (ri) ctx.drawImage(ri, x - 8.6, y - 5.6, 11.2, 11.2);
     else { ctx.font = '7px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; ctx.fillText(RES_INFO[t.dep.res].icon, x - 3, y + 0.5); }
+    // Rozet: altıgenin standart seviyesi (15 · 25 · 50)
     ctx.fillStyle = LVC[t.dep.lv - 1];
-    ctx.beginPath(); ctx.arc(x + 5, y + 3, 3.6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + 5.5, y + 3, 4.4, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#1d140b';
-    ctx.font = 'bold 5.5px Inter, sans-serif';
-    ctx.fillText(String(t.dep.lv), x + 5, y + 3.3);
+    ctx.font = 'bold 5px Inter, sans-serif';
+    ctx.fillText(String(t.level), x + 5.5, y + 3.3);
   }
 
   // Kenar gölgesi
@@ -249,11 +287,13 @@ export function renderTerrainCanvas(world, scale = 2, rect = { x: 0, y: 0, w: wo
   return c;
 }
 
-export function drawOwnership(ctx, world, owner, pf) {
+export function drawOwnership(ctx, world, owner, pf, k = 1) {
   // Altıgenlerin içi boyanmaz (arazi görünsün); yalnızca toprakların dış sınırı çizilir.
   // Sınırın iç yanında ince, yarı saydam bir şerit toprağın hangi tarafta olduğunu belli eder.
   const tiles = world.tiles;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.setTransform(k, 0, 0, k, 0, 0);
   const byF = {};
   owner.forEach((o, i) => { if (o) (byF[o] ||= []).push(i); });
   ctx.lineCap = 'round';

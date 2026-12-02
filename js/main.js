@@ -9,7 +9,7 @@ import { UNITS } from './data/units.js';
 import { SIDES, FACTION_SIDE } from './data/commanders.js';
 import { askConfirm } from './ui/confirm.js';
 import { ico, eliteIco } from './ui/icons.js';
-import { loadArt, loadMapArt } from './ui/art.js';
+import { loadArt, loadMapArt, flagIco } from './ui/art.js';
 import { rebirth } from './game/meta.js';
 import { DIFFS, DIFF_ORDER } from './data/difficulty.js';
 
@@ -46,14 +46,14 @@ function showStart() {
   el.innerHTML = `
     <div class="start-inner">
       <h1>Hilal ve Haç</h1>
-      <p class="tag">Yıl 1190 · Akdeniz'den Hazar'a, devletler toprak için yarışıyor</p>
+      <p class="tag">Yıl 1190 · Atlantik'ten Hazar'a, 24 devlet toprak için yarışıyor</p>
       ${saved ? `<button class="btn primary big" id="continue-btn">Devam et — ${FACTIONS[saved.faction].short}</button><p class="or">ya da yeni bir devlet seç</p>` : '<p class="or">Bir devlet seç</p>'}
       ${isIOS && !isStandalone ? '<p class="installhint">📲 Tam ekran için Safari\'de <b>Paylaş → Ana Ekrana Ekle</b>, sonra simgeden aç.</p>' : ''}
       <div class="diffpick"><span>Zorluk</span>${DIFF_ORDER.map((k) => `<button data-d="${k}" class="${k === diff ? 'on' : ''}" title="${DIFFS[k].text}">${DIFFS[k].icon} ${DIFFS[k].name}</button>`).join('')}<small id="diff-text">${DIFFS[diff].text}</small></div>
       <div class="fgrid">
         ${Object.entries(FACTIONS).map(([id, f]) => `
           <button class="fcard" data-f="${id}" style="--fc:${f.color}">
-            <div class="ftop"><i></i><b>${f.name}</b></div>
+            <div class="ftop">${flagIco(id)}<b>${f.name}</b></div>
             <small>${SIDES[FACTION_SIDE[id]].icon} ${SIDES[FACTION_SIDE[id]].name} · ${f.ruler} · ${f.capital.name}</small>
             <p>${f.trait.text}</p>
             <p class="uq">${ico(f.unique.type)} ${f.unique.name} · ${eliteIco(f.color)} ${f.elite.name}</p>

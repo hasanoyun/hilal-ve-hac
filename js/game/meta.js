@@ -407,7 +407,7 @@ export const MetaMixin = {
 // elmas, madalyalar, kaynaklar, ordular (başkentte), hastane, görevler, sezon ve meta ilerleme.
 export function rebirth(old, fresh) {
   const dyn = Math.min(DYNASTY_MAX, (old.meta?.dyn || 0) + 1);
-  const keep = ['bld', 'cmd', 'gems', 'res', 'quest', 'pass', 'hosp', 'stats', 'meta'];
+  const keep = ['bld', 'cmd', 'gems', 'res', 'quest', 'pass', 'hosp', 'stats', 'meta', 'kisla'];
   for (const k of keep) if (old[k] !== undefined) fresh[k] = old[k];
   fresh.meta.dyn = dyn;
   fresh.meta.event.boss = null;

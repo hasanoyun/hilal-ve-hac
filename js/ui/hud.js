@@ -11,7 +11,7 @@ import { VICTORY_CITIES } from '../game/game.js';
 import { relationLabel, STATUS_INFO } from '../data/diplomacy.js';
 import { askConfirm } from './confirm.js';
 import { ico, eliteIco } from './icons.js';
-import { art, artSrc, cmdKey, itemKey, unitKey, chestKey } from './art.js';
+import { art, artSrc, cmdKey, itemKey, unitKey, chestKey, flagIco, chestIco } from './art.js';
 // Sandık görsellerinde kapağın bittiği yükseklik (%): görsel buradan ikiye bölünür, kapak ayrı açılır
 const CHEST_SEAM = { tahta: 42, gumus: 44, altin: 44, efsanevi: 45 };
 import { Minimap } from './minimap.js';
@@ -38,6 +38,8 @@ const TAB_GROUPS = {
   krallik: [['diplomacy', 'Diplomasi', 'scroll'], ['ranking', 'Sıralama', 'crown']],
 };
 const GROUP_OF = { city: 'sehir', armies: 'sehir', hospital: 'sehir', diplomacy: 'krallik', ranking: 'krallik' };
+import { DEP_K } from '../data/levels.js';
+import { ACADEMY, ACAD_ORDER, ACAD_MAX, acadCost, acadSaray, PLAYER_CORE, CORE_PTS_PER_LV, TALENT_STAT, TALENT_CHANCE, GUARD, GUARD_MAX } from '../data/academy.js';
 import { BRANCHES, COMMANDER_BRANCHES, SIGNATURE, signatureBranch, subReq, BIOS, MAX_RANK, talentNodes, talentPoints, respecCost, tierK } from '../data/talents.js';
 
 const $ = (s) => document.querySelector(s);
@@ -68,7 +70,7 @@ export class HUD {
     $('#hud').classList.remove('hidden');
     this.fitMapArea();
     const f = FACTIONS[game.pf];
-    $('#faction-badge').innerHTML = `<i style="background:${f.color}"></i><b>${esc(f.short)}</b>`;
+    $('#faction-badge').innerHTML = `${flagIco(game.pf, 'fl-badge')}<b>${esc(f.short)}</b>`;
     $('#faction-badge').onclick = () => this.open('faction');
     $('#resources').innerHTML = RES.map((k) => `<div class="res" title="${RES_INFO[k].name}"><span>${ico(k)}</span><b data-r="${k}">0</b><small data-rr="${k}"></small></div>`).join('');
 
@@ -83,13 +85,22 @@ export class HUD {
     $('#gem-btn').onclick = () => { sfx('click'); this.open('store'); };
     $('#meta-chips').addEventListener('click', (e) => { const b = e.target.closest('[data-mopen]'); if (b) { sfx('click'); this.open(b.dataset.mopen); } });
     this.healSel = {};
-    this.healArmy = 0;
+    this.healArmy = -1; // iyileşenler Kışla'ya
     this.trainSel = {};
+    this.musterSel = {};
     // Sürükle-bırak kaydırıcılar: sürüklerken canlı güncelle, bırakınca kaydet
     $('#modal').addEventListener('input', (e) => {
       const t = e.target;
       if (t.dataset.tslider != null) { const aid = +t.dataset.tslider; (this.trainSel[aid] ||= { unit: 'piyade', n: 0 }).n = +t.value; this.liveTrain(aid); }
       if (t.dataset.hslider != null) { this.healSel[t.dataset.hslider] = +t.value; this.liveHeal(); }
+      if (t.dataset.mslider != null) {
+        // Kapasite (ve seçkin birlik sınırı) dolunca kaydırıcı orada durur
+        const aid = +t.dataset.ma, u = t.dataset.mslider, sel = (this.musterSel[aid] ||= {});
+        const lim = this.musterLimit(aid, u);
+        if (+t.value > lim) t.value = lim;
+        sel[u] = +t.value;
+        this.liveMuster(aid);
+      }
     });
     this.lastTab = {};
     $('#speed-btn').onclick = () => {
@@ -299,6 +310,14 @@ export class HUD {
       const aid = +b.dataset.a, sel = this.trainSel[aid];
       err = g.train(aid, sel.unit, sel.n);
       if (!err) this.toast(`${fmt(sel.n)} ${g.unitName(sel.unit)} eğitime alındı.`, 'train');
+    } else if (act === 'mquick') {
+      const aid = +b.dataset.a;
+      this.musterSel[aid] = b.dataset.q === 'fill' ? this.musterFill(aid) : b.dataset.q === 'none' ? {} : this.musterBase(aid);
+    } else if (act === 'musterx') {
+      const aid = +b.dataset.a, a = g.s.armies[aid];
+      const field = a.state === 'guard';
+      err = g.muster(aid, this.musterSel[aid] || {});
+      if (!err) { this.toast(field ? `➕ Takviye ${a.name}'na yola çıktı.` : `${a.name} hazır: ${fmt(unitTotal(a.units))} asker.`, 'train'); delete this.musterSel[aid]; this.open('armies'); return; }
     } else if (act === 'healall') {
       const r = g.healAll();
       if (r.err) err = r.err; else { this.toast(`🩹 ${fmt(r.total)} asker iyileştiriliyor (${r.started} grup).`, 'train'); this.healSel = {}; }
@@ -334,9 +353,14 @@ export class HUD {
       return;
     } else if (act === 'talent') {
       err = g.learnTalent(b.dataset.c, b.dataset.k);
+    } else if (act === 'corept') {
+      err = g.addCorePoint(b.dataset.c, b.dataset.k, +b.dataset.n || 1);
+    } else if (act === 'acad') {
+      err = g.acadUp(b.dataset.k);
+      if (!err) sfx('levelup');
     } else if (act === 'respec') {
       const id = b.dataset.c, cost = respecCost(g.cmdLevel(id));
-      if (!(await askConfirm(`${g.cmdDef(id).name}'nin tüm yetenek puanları geri alınsın mı? Bedeli 🪙${fmt(cost.gold)}.`, { ok: 'Sıfırla', danger: true }))) return;
+      if (!(await askConfirm(`${g.cmdDef(id).name}'nin tüm yetenek ve özellik puanları geri alınsın mı? Bedeli 🪙${fmt(cost.gold)}.`, { ok: 'Sıfırla', danger: true }))) return;
       err = g.respecTalents(id);
     } else if (act === 'diff') {
       if (DIFFS[b.dataset.d]) { g.s.diff = b.dataset.d; this.toast(`Zorluk: ${DIFFS[b.dataset.d].icon} ${DIFFS[b.dataset.d].name}`, 'info'); }
@@ -493,7 +517,7 @@ export class HUD {
     if (!o) return `<span class="chip neutral">⚑ ${esc(t.city ? t.city.lord : 'Sahipsiz')}</span>`;
     const f = FACTIONS[o];
     const st = o === this.g.pf ? '' : ` · ${STATUS_INFO[this.g.status(o)].icon} ${STATUS_INFO[this.g.status(o)].name}`;
-    return `<span class="chip" style="--fc:${f.color}"><i></i>${esc(f.short)}${o === this.g.pf ? ' (sen)' : st}</span>`;
+    return `<span class="chip" style="--fc:${f.color}">${flagIco(o, 'fl-chip')}${esc(f.short)}${o === this.g.pf ? ' (sen)' : st}</span>`;
   }
 
   // ---------- Bölge paneli ----------
@@ -509,14 +533,14 @@ export class HUD {
       ? Object.entries(y).map(([k, v]) => `<span class="cost">${ico(k)}+${fmt(v)}/dk</span>`).join('')
       : '<span class="muted">Başkent üretimi Şehir ekranında</span>';
     const title = t.city ? t.city.name : terr.name;
-    const sub = `${t.city?.modern ? `<i class="modern">bugünkü adı ${esc(t.city.modern)}</i> · ` : ''}${t.city ? (t.capitalOf ? 'Başkent · ' : 'Şehir · ') + terr.name : 'Bölge'} · Seviye ${t.level}${t.river ? ' · Nehir' : ''} &nbsp; ${this.ownerChip(o, t)}`;
+    const sub = `${t.city?.modern ? `<i class="modern">bugünkü adı ${esc(t.city.modern)}</i> · ` : ''}${t.city ? (t.capitalOf ? 'Başkent · ' : 'Şehir · ') + terr.name : 'Bölge'} · <b class="tlv">Sv. ${t.level}</b>${t.river ? ' · Nehir' : ''} &nbsp; ${this.ownerChip(o, t)}`;
     let body = `<div class="row"><span class="lbl">Verim</span>${yHtml}</div>`;
     // İmza yalnızca bu paneli etkileyen durumlardan oluşur; aksi halde panel sık yeniden çizilip tıklamalar kaybolur.
     let sig = [i, o, o && o !== g.pf ? g.status(o) + (g.truceLeft(o) > 0) : ''];
     const dyn = {};
     if (t.dep) {
       const D = DEPOSITS[t.dep.res];
-      body += `<div class="row"><span class="lbl">Yatak</span><span class="dep">${ico(t.dep.res)} <b>${D.name}</b> · Sv. ${t.dep.lv} · +${fmt(D.per * t.dep.lv)} ${RES_INFO[t.dep.res].name}/dk</span></div>`;
+      body += `<div class="row"><span class="lbl">Yatak</span><span class="dep">${ico(t.dep.res)} <b>${D.name}</b> · +${fmt(D.per * t.level * DEP_K)} ${RES_INFO[t.dep.res].name}/dk</span></div>`;
     }
     const bd = !o && g.banditAt(i);
     sig.push(bd ? bd.lv : 0);
@@ -570,13 +594,13 @@ export class HUD {
         }
       } else {
         body += `<div class="armylist">`;
-        for (const a of g.s.armies) {
+        for (const a of g.cmdArmies()) {
           const n = unitTotal(a.units);
           sig.push(a.state, n, a.cmd);
           const apErr = a.cmd ? g.apCheck(a) : null;
           sig.push(a.cmd ? g.apOf(a.cmd) : 0);
           if (!g.canMove(a) || n < 1 || !a.cmd || apErr) {
-            const why = !g.canMove(a) ? 'Yolda' : !a.cmd ? 'Komutan yok — Ordular\'dan ata' : n < 1 ? 'Asker yok' : apErr;
+            const why = !g.canMove(a) ? 'Yolda' : !a.cmd ? 'Komutan yok — Ordular\'dan ata' : n < 1 ? 'Asker yok — Kışla\'dan ata' : apErr;
             body += `<button class="btn army" disabled><b>${a.name}</b><small>${why}</small></button>`;
             continue;
           }
@@ -606,7 +630,7 @@ export class HUD {
     return `<div class="incoming"><div class="qtitle">⚔️ Yaklaşan ordular</div>${inc.map((r) => {
       const C = COMMANDERS[r.cmd];
       dyn['in' + r.id] = fmtTime(g.marchLeft(r) / g.s.speed);
-      return `<div class="qitem"><i class="dot" style="background:${FACTIONS[r.fid].color}"></i> <b>${esc(FACTIONS[r.fid].short)}</b> · 🎖️ ${esc(C.name)} Sv. ${r.lv || 1} · ${fmt(unitTotal(r.units))} asker · ⏱ <span data-k="in${r.id}"></span></div>`;
+      return `<div class="qitem">${flagIco(r.fid)} <b>${esc(FACTIONS[r.fid].short)}</b> · 🎖️ ${esc(C.name)} Sv. ${r.lv || 1} · ${fmt(unitTotal(r.units))} asker · ⏱ <span data-k="in${r.id}"></span></div>`;
     }).join('')}</div>`;
   }
 
@@ -636,7 +660,7 @@ export class HUD {
         ${this.unitsHtml(r.units, r.fid)}
       </div>`;
     }
-    const home = g.s.armies.filter((a) => g.canMove(a) && !(a.state === 'guard' && a.target === i));
+    const home = g.cmdArmies().filter((a) => g.canMove(a) && unitTotal(a.units) > 0 && !(a.state === 'guard' && a.target === i));
     if (home.length) {
       html += `<div class="armylist">`;
       for (const a of home) {
@@ -747,7 +771,7 @@ export class HUD {
       html += `<div class="queue threatq"><div class="qtitle">⚠️ Gelen saldırılar</div>`;
       for (const r of threats) {
         dyn['th' + r.id] = fmtTime((r.cum[r.cum.length - 1] - r.el) / s.speed);
-        html += `<div class="qitem"><i class="dot" style="background:${FACTIONS[r.fid].color}"></i> <b>${esc(FACTIONS[r.fid].short)}</b> → ${esc(g.tileLabel(r.target))} · ${fmt(unitTotal(r.units))} asker · <span data-k="th${r.id}"></span> <button class="btn tiny" data-act="goto" data-t="${r.target}">Savun</button></div>`;
+        html += `<div class="qitem">${flagIco(r.fid)} <b>${esc(FACTIONS[r.fid].short)}</b> → ${esc(g.tileLabel(r.target))} · ${fmt(unitTotal(r.units))} asker · <span data-k="th${r.id}"></span> <button class="btn tiny" data-act="goto" data-t="${r.target}">Savun</button></div>`;
       }
       html += `</div>`;
     }
@@ -771,24 +795,35 @@ export class HUD {
       s.tq.forEach((q, k) => {
         const on = active.has(q);
         if (on) { dyn['tq' + k] = fmtTime(q.left / s.speed); dyn['tb' + k] = `${(100 * (1 - q.left / q.total)).toFixed(1)}%`; dyn['tgc' + k] = `💎 ${g.trainSpeedCost(false, k)}`; }
-        html += `<div class="qitem trow"><span>${unitIcon(q.unit, g.pf)} ${fmt(q.n)} ${esc(g.unitName(q.unit))} → ${s.armies[q.aid].name}</span>
+        html += `<div class="qitem trow"><span>${unitIcon(q.unit, g.pf)} ${fmt(q.n)} ${esc(g.unitName(q.unit))} → ${(g.armyById(q.aid) || s.kisla).name}</span>
           ${on ? `<span class="muted" data-k="tq${k}"></span><button class="btn tiny gembtn" data-act="speedt" data-i="${k}"><span data-k="tgc${k}"></span></button>` : '<span class="muted">sırada bekliyor</span>'}</div>`;
         if (on) html += `<div class="bar"><i data-k="tb${k}" data-bar></i></div>`;
       });
       if (s.tq.length > 1) { dyn.tg2 = `💎 ${g.trainSpeedCost(true)} · Tümünü bitir`; html += `<div class="actions"><button class="btn tiny gembtn" data-act="speedt" data-all="1"><span data-k="tg2"></span></button></div>`; }
       html += `</div>`;
     }
-    for (const a of s.armies) {
+    // Kışla: eğitim ve iyileşen askerler burada toplanır, oradan komutanların ordularına atanır
+    const K = s.kisla, kl = g.armyLoad(K), kc = g.armyCap(K);
+    sig.push(JSON.stringify(K.units), kl, kc);
+    html += `<div class="acard kisla"><div class="ahead"><b>🏰 Kışla</b><span class="status home">Başkentte · ${fmt(unitTotal(K.units))} asker hazır</span></div>
+      <p class="muted small">Eğitilen ve iyileşen askerler burada toplanır. Her komutanın kendi ordusu vardır: askerleri <b>⚔️ Asker ata</b> ile istediğin komutana verirsin.</p>
+      ${this.unitsHtml(K.units, g.pf)}
+      <div class="capbar"><div class="bar"><i style="width:${Math.min(100, (100 * kl) / kc)}%"></i></div><small>${fmt(kl)} / ${fmt(kc)} · ${unitIcon('ozel', g.pf)} ${fmt(g.eliteLoad(K))}/${fmt(g.eliteCap(K))}</small></div>
+      ${this.trainPanel(K, sig)}
+    </div>`;
+    const shown = g.shownArmies();
+    sig.push(shown.map((a) => a.id).join());
+    for (const a of shown) {
       const n = unitTotal(a.units);
       const load = g.armyLoad(a);
       let status = 'Başkentte';
       if (a.state === 'out') status = `${a.mission === 'guard' ? '🛡️' : '→'} ${esc(g.tileLabel(a.target))}`;
       if (a.state === 'guard') status = `📍 ${esc(g.tileLabel(a.target))}`;
       if (a.state === 'back') status = 'Dönüyor';
-      sig.push(a.state, n, load, unitTotal(a.wounded), a.cmd, a.cmd && g.talentFree(a.cmd), a.cmd && g.apOf(a.cmd));
+      sig.push(a.state, n, load, unitTotal(a.wounded), a.cmd, a.cmd && g.pointsFree(a.cmd), a.cmd && g.apOf(a.cmd));
       const cd = a.cmd && g.cmdDef(a.cmd);
       const cmdRow = `<div class="cmdrow">${cd ? `${this.cmdPortrait(a.cmd)}<div class="cmdtxt"><b>${esc(cd.name)} <span class="muted">Sv. ${g.cmdLevel(a.cmd)}</span> <span class="apchip ${g.apOf(a.cmd) < 1 ? 'empty' : ''}" title="Hareket hakkı">🏃 ${g.apOf(a.cmd)}/${AP_MAX}</span></b><small>${cd.skills.map((k) => esc(k.name)).join(' · ')}</small></div>` : `<div class="cmdtxt"><b class="neg">Komutan yok</b><small>Bu ordu sefere çıkamaz</small></div>`}
-        <span class="cmdbtns">${cd ? `<button class="btn tiny ${g.talentFree(a.cmd) > 0 ? 'primary' : ''}" data-act="profile" data-c="${a.cmd}">${g.talentFree(a.cmd) > 0 ? '⭐ ' : ''}Profil</button>` : ''}<button class="btn tiny ${cd ? '' : 'primary'}" data-act="open" data-m="assign" data-arg="${a.id}" ${a.state !== 'home' ? 'disabled' : ''}>${cd ? 'Değiştir' : 'Komutan ata'}</button></span></div>`;
+        <span class="cmdbtns">${cd ? `<button class="btn tiny ${g.pointsFree(a.cmd) > 0 ? 'primary' : ''}" data-act="profile" data-c="${a.cmd}">${g.pointsFree(a.cmd) > 0 ? '⭐ ' : ''}Profil</button>` : ''}${cd ? `<button class="btn tiny ${n < 1 ? 'primary' : ''}" data-act="open" data-m="muster" data-arg="${a.id}" ${a.state === 'home' || a.state === 'guard' ? '' : 'disabled'}>${a.state === 'guard' ? '➕ Kışla\'dan takviye' : '⚔️ Asker ata'}</button>` : ''}</span></div>`;
       dyn[`eta${a.id}`] = a.state === 'home' || a.state === 'guard' ? '' : fmtTime(g.armyEta(a) / s.speed);
       html += `<div class="acard">
         <div class="ahead"><b>${a.name}</b><span class="status ${a.state}">${status} <span data-k="eta${a.id}"></span></span>
@@ -797,11 +832,85 @@ export class HUD {
         ${this.unitsHtml(a.units, g.pf, a.wounded)}
         ${this.reinforceHtml(a, sig, dyn)}
         <div class="capbar"><div class="bar"><i style="width:${Math.min(100, (100 * load) / g.armyCap(a))}%"></i></div><small>${fmt(load)} / ${fmt(g.armyCap(a))}${a.cmd ? ` <span class="muted">(❤️ +${fmt(g.cmdCapBonus(a.cmd))} Liderlik)</span>` : ''} · ${unitIcon('ozel', g.pf)} ${fmt(g.eliteLoad(a))}/${fmt(g.eliteCap())}</small></div>
-        ${this.trainPanel(a, sig)}
       </div>`;
     }
-    html += `<p class="hint">Bir bölgeye saldırmak için haritada ona dokun. Ordular gittikleri altıgende bekler ve oradan yeni hedefe yürür. Kendi bölgende bekleyen ordu gelen saldırıyı garnizonla birlikte karşılar. Yaralılar ve sahadaki ordu için eğitilen askerler başkentte toplanır; takviye kafilesiyle orduya gönderilir.</p>`;
+    html += `<div class="acard locked"><small class="muted">🎖️ Yeni bir komutan açtığında kendi ordusu kurulur (ordu sayısında sınır yok). Komutanlar görevlerden ve sandıklardan gelen eşyalarla açılır.</small>
+      <div class="actions"><button class="btn tiny" data-act="open" data-m="commanders">🎖️ Komutanlar</button></div></div>`;
+    html += `<p class="hint">Bir bölgeye saldırmak için haritada ona dokun. Ordular gittikleri altıgende bekler ve oradan yeni hedefe yürür. Kendi bölgende bekleyen ordu gelen saldırıyı garnizonla birlikte karşılar. Yeni askerler ve iyileşen yaralılar Kışla'da toplanır; sahadaki orduya Kışla'dan takviye gönderebilirsin.</p>`;
     return { title: 'Ordular', sig: sig.join('|'), html, dyn };
+  }
+
+  // ---------- Asker atama (Kışla ⇄ komutanın ordusu) ----------
+  musterBase(aid) {
+    const a = this.g.s.armies[aid];
+    return a.state === 'guard' ? {} : Object.fromEntries(UNIT_ORDER.map((u) => [u, a.units[u] || 0]));
+  }
+  // Kapasite dolana kadar Kışla'daki askerlerden ekle (önce mevcut bileşim korunur)
+  musterFill(aid) {
+    const g = this.g, a = g.s.armies[aid], K = g.s.kisla;
+    const field = a.state === 'guard';
+    const sel = this.musterBase(aid);
+    let room = g.armyCap(a) - (field ? g.armyLoad(a) : g.armyLoad(a) - unitTotal(a.units) + unitTotal(sel));
+    let eroom = g.eliteCap(a) - (field ? g.eliteLoad(a) : g.eliteLoad(a) - (a.units.ozel || 0) + (sel.ozel || 0));
+    for (const u of UNIT_ORDER) {
+      let k = Math.min(K.units[u] || 0, Math.max(0, room));
+      if (u === 'ozel') k = Math.min(k, Math.max(0, eroom));
+      sel[u] = (sel[u] || 0) + k; room -= k;
+    }
+    return sel;
+  }
+  // Bir birlik türü için kaydırıcının çıkabileceği en yüksek değer: diğer seçimler sabitken kapasiteye kadar
+  musterLimit(aid, u) {
+    const g = this.g, a = g.s.armies[aid], sel = this.musterSel[aid] || {}, field = a.state === 'guard';
+    const others = UNIT_ORDER.reduce((x, k) => x + (k === u ? 0 : sel[k] || 0), 0);
+    const fixed = field ? g.armyLoad(a) : g.armyLoad(a) - unitTotal(a.units);
+    let lim = g.armyCap(a) - fixed - others;
+    if (u === 'ozel') lim = Math.min(lim, g.eliteCap(a) - (field ? g.eliteLoad(a) : g.eliteLoad(a) - (a.units.ozel || 0)));
+    return Math.max(0, lim);
+  }
+  musterTotals(aid) {
+    const g = this.g, a = g.s.armies[aid], sel = this.musterSel[aid] || {};
+    const field = a.state === 'guard';
+    const n = UNIT_ORDER.reduce((x, u) => x + (sel[u] || 0), 0);
+    return { n, load: field ? g.armyLoad(a) + n : g.armyLoad(a) - unitTotal(a.units) + n, cap: g.armyCap(a) };
+  }
+  liveMuster(aid) {
+    const root = document.querySelector(`[data-mu="${aid}"]`);
+    if (!root) return;
+    const sel = this.musterSel[aid] || {}, a = this.g.s.armies[aid], K = this.g.s.kisla, field = a.state === 'guard';
+    for (const u of UNIT_ORDER) {
+      const v = root.querySelector(`[data-mv="${u}"]`);
+      if (v) v.textContent = fmt(sel[u] || 0);
+      const k = root.querySelector(`[data-mk="${u}"]`);
+      if (k) k.textContent = fmt((K.units[u] || 0) - ((sel[u] || 0) - (field ? 0 : a.units[u] || 0)));
+    }
+    const t = this.musterTotals(aid), e = this.g.musterCheck(aid, sel);
+    root.querySelector('[data-mt]').innerHTML = `${field ? 'Gönderilecek' : 'Ordu'}: <b class="${t.load > t.cap ? 'neg' : ''}">${fmt(field ? t.n : t.load)}</b> · kapasite ${fmt(t.load)} / ${fmt(t.cap)}`;
+    const btn = root.querySelector('[data-mbtn]');
+    btn.disabled = !!e; btn.title = e || '';
+    root.querySelector('[data-merr]').textContent = e && e !== 'Gönderilecek asker seç' ? e : '';
+  }
+  view_muster(aid) {
+    const g = this.g, s = g.s, a = s.armies[aid], K = s.kisla;
+    if (!a || !a.cmd) return { title: 'Asker ata', sig: 'x', html: '<p class="muted">Ordu bulunamadı.</p>' };
+    const field = a.state === 'guard';
+    const sel = (this.musterSel[aid] ||= this.musterBase(aid));
+    const sig = [aid, a.state, JSON.stringify(a.units), JSON.stringify(K.units), JSON.stringify(sel)];
+    const cd = g.cmdDef(a.cmd);
+    let html = `<div class="mhead">${this.cmdPortrait(a.cmd)}<div><b>${esc(a.name)} · ${esc(cd.name)}</b><small class="muted">${field ? `Sahada (${esc(g.tileLabel(a.target))}): Kışla'dan seçtiğin askerler takviye kafilesiyle yola çıkar.` : 'Başkentte: kaydırıcılarla ordunun askerini belirle; fark Kışla\'dan alınır ya da Kışla\'ya bırakılır.'}</small></div></div>
+      <div class="mlist" data-mu="${aid}">`;
+    for (const u of UNIT_ORDER) {
+      const have = field ? 0 : a.units[u] || 0, max = have + (K.units[u] || 0);
+      if (max < 1) continue;
+      html += `<div class="hslide"><span class="hu">${unitIcon(u, g.pf)}<span><b>${esc(g.unitName(u))}</b><small>${field ? '' : `Orduda ${fmt(have)} · `}Kışla'da <b data-mk="${u}">${fmt(K.units[u] || 0)}</b></small></span></span>
+        <input type="range" min="0" max="${max}" step="1" value="${Math.min(max, sel[u] || 0)}" data-mslider="${u}" data-ma="${aid}"><b class="hval" data-mv="${u}">${fmt(sel[u] || 0)}</b></div>`;
+    }
+    if (!UNIT_ORDER.some((u) => (field ? 0 : a.units[u] || 0) + (K.units[u] || 0) > 0)) html += `<p class="muted">Kışla'da asker yok — Ordular ekranında Kışla'dan eğit.</p>`;
+    html += `<p class="mtot" data-mt></p><p class="neg small" data-merr></p>
+      <div class="actions"><button class="btn tiny" data-act="mquick" data-a="${aid}" data-q="fill">Kapasiteyi doldur</button>${field ? '' : `<button class="btn tiny" data-act="mquick" data-a="${aid}" data-q="none">Hepsini Kışla'ya bırak</button>`}<button class="btn tiny" data-act="mquick" data-a="${aid}" data-q="reset">Sıfırla</button></div>
+      <div class="actions"><button class="btn primary" data-act="musterx" data-a="${aid}" data-mbtn>${field ? '➕ Takviye gönder' : '✔ Uygula'}</button><button class="btn" data-act="open" data-m="armies">Geri</button></div></div>`;
+    setTimeout(() => this.liveMuster(aid), 0);
+    return { title: field ? `${a.name} · Kışla'dan takviye` : `${a.name} · Asker ata`, sig: sig.join('|'), html };
   }
 
   view_ranking() {
@@ -810,7 +919,7 @@ export class HUD {
     const sig = rows.map((r) => r.fid + r.score).join('|');
     const html = `<table class="rank"><thead><tr><th>#</th><th>Devlet</th><th>🗺️</th><th>🏰</th><th>Puan</th></tr></thead><tbody>${rows.map((r, k) => {
       const f = FACTIONS[r.fid];
-      return `<tr class="${r.fid === g.pf ? 'me' : ''} ${r.alive ? '' : 'dead'}"><td>${k + 1}</td><td><i class="dot" style="background:${f.color}"></i>${esc(f.short)}${r.alive ? '' : ' ✝'}${r.fid !== g.pf && r.alive ? ` <small title="${STATUS_INFO[g.status(r.fid)].name}">${STATUS_INFO[g.status(r.fid)].icon}</small>` : ''}</td><td>${r.tiles}</td><td>${r.cities}</td><td>${fmt(r.score)}</td></tr>`;
+      return `<tr class="${r.fid === g.pf ? 'me' : ''} ${r.alive ? '' : 'dead'}"><td>${k + 1}</td><td>${flagIco(r.fid)}${esc(f.short)}${r.alive ? '' : ' ✝'}${r.fid !== g.pf && r.alive ? ` <small title="${STATUS_INFO[g.status(r.fid)].name}">${STATUS_INFO[g.status(r.fid)].icon}</small>` : ''}</td><td>${r.tiles}</td><td>${r.cities}</td><td>${fmt(r.score)}</td></tr>`;
     }).join('')}</tbody></table><p class="hint">Zafer için ${VICTORY_CITIES} şehre hükmet. Bir devletin başkentini alırsan o devlet yıkılır.</p>
       <div class="dynrow"><span>⚔️ Gücün: <b>${fmt(g.power())}</b></span><span>🏛️ Hanedan Sv. <b>${g.s.meta.dyn}</b></span><span>🔥 En uzun seri: <b>${g.s.meta.bestStreak}</b></span></div>
       ${g.s.won ? this.victoryHtml() : ''}`;
@@ -833,7 +942,7 @@ export class HUD {
       html += `<div class="queue"><div class="qtitle">📨 Gelen teklifler</div>`;
       for (const p of d.proposals) {
         const f = FACTIONS[p.fid];
-        html += `<div class="proposal"><span><i class="dot" style="background:${f.color}"></i><b>${esc(f.short)}</b> ${p.type === 'ally' ? 'ittifak öneriyor' : 'barış istiyor'} <small class="muted" data-k="pt${p.id}"></small></span>
+        html += `<div class="proposal"><span>${flagIco(p.fid)}<b>${esc(f.short)}</b> ${p.type === 'ally' ? 'ittifak öneriyor' : 'barış istiyor'} <small class="muted" data-k="pt${p.id}"></small></span>
           <span><button class="btn tiny primary" data-act="answer" data-p="${p.id}" data-yes="1">Kabul</button> <button class="btn tiny" data-act="answer" data-p="${p.id}" data-yes="0">Reddet</button></span></div>`;
         dyn['pt' + p.id] = fmtTime((p.until - g.s.t) / g.s.speed);
       }
@@ -870,7 +979,7 @@ export class HUD {
       dyn['rv' + fid] = `${r > 0 ? '+' : ''}${r} · ${relationLabel(r)}`;
       dyn['ct' + fid] = `🗺️ ${g.count[fid].tiles} · 🏰 ${g.count[fid].cities}`;
       html += `<div class="dcard ${st}">
-        <div class="dhead"><i class="dot" style="background:${f.color}"></i><b>${esc(f.name)}</b><span class="dstatus ${st}">${STATUS_INFO[st].icon} ${STATUS_INFO[st].name}</span></div>
+        <div class="dhead">${flagIco(fid, 'fl-mid')}<b>${esc(f.name)}</b><span class="dstatus ${st}">${STATUS_INFO[st].icon} ${STATUS_INFO[st].name}</span></div>
         <div class="relrow"><div class="relbar"><i data-k="rp${fid}" data-left></i></div><span class="${r >= 0 ? 'pos' : 'neg'}" data-k="rv${fid}"></span></div>
         <div class="dmeta">${esc(f.ruler)} · <span data-k="ct${fid}"></span>${border ? ' · <b>Sınır komşun</b>' : ''}${wars.length ? ` · ⚔️ ${esc(wars.join(', '))} ile savaşta` : ''}</div>
         <div class="dmeta">${hint}</div>
@@ -890,19 +999,22 @@ export class HUD {
   }
   // Seviye, tecrübe çubuğu ve 4 temel özellik
   coreHtml(id, d, lv, owned) {
-    const c = coreStats(d, lv);
+    const g = this.g;
+    const c = owned ? g.cmdCore(id) : coreStats(d, lv);
+    const cp = (owned && g.s.cmd.lv[id]?.cp) || {}, cfree = owned ? g.coreFree(id) : 0;
     const need = xpToNext(lv), xp = owned ? this.g.cmdXp(id) : 0;
     const bar = !owned ? '<span class="muted">Açılınca Sv. 1\'den başlar</span>'
       : lv >= CMD_MAX_LEVEL ? '<span class="pos">Azami seviye</span>'
       : `<div class="xpbar"><div class="bar"><i style="width:${(100 * xp) / need}%"></i></div><small>${fmt(xp)} / ${fmt(need)} TP</small></div>`;
     return `<div class="core"><div class="lvrow"><b>Sv. ${lv}</b><span class="muted">/ ${CMD_MAX_LEVEL} · ${ROLES[d.role || 'denge'].name}</span>${bar}</div>
-      <div class="cstats">${CORE_ORDER.map((k) => `<span title="${esc(this.core2Text(k, c[k]))}">${CORE[k].icon} ${CORE[k].name} <b>${c[k]}</b><small>${this.core2Text(k, c[k])}</small></span>`).join('')}</div></div>`;
+      ${owned ? `<div class="cpfree ${cfree > 0 ? 'on' : ''}">💪 Özellik puanı: <b>${cfree}</b> <span class="muted">· her seviyede +${CORE_PTS_PER_LV}; istediğin özelliğe ver${g.acadRank('harp') ? ` · 🎓 Harp Okulu +%${8 * g.acadRank('harp')}` : ''}</span></div>` : ''}
+      <div class="cstats">${CORE_ORDER.map((k) => `<span title="${esc(this.core2Text(k, c[k], owned))}">${CORE[k].icon} ${CORE[k].name} <b>${c[k]}</b>${cp[k] ? `<em class="cpadd">+${cp[k]} puan</em>` : ''}<small>${this.core2Text(k, c[k], owned)}</small>${owned && cfree > 0 ? `<span class="cpbtns"><button class="btn tiny primary" data-act="corept" data-c="${id}" data-k="${k}" data-n="1">+1</button>${cfree >= 5 ? `<button class="btn tiny" data-act="corept" data-c="${id}" data-k="${k}" data-n="5">+5</button>` : ''}</span>` : ''}</span>`).join('')}</div></div>`;
   }
   // Temel özelliğin iki etkisi: ana çarpan + ikinci etki
-  core2Text(k, v) {
+  core2Text(k, v, player = true) {
     const p = (x) => `%${(x * 100).toFixed(1).replace('.', ',')}`;
-    const main = `+${p(v * CORE[k].per)} ${{ atk: 'saldırı', def: 'savunma', lead: 'can', spd: 'hız' }[k]}`;
-    const second = k === 'lead' ? `+${v * CORE2.cap} asker` : k === 'spd' ? `hak ${p(v * CORE2.ap)} hızlı` : '';
+    const main = `+${p(v * CORE[k].per * (player ? PLAYER_CORE : 1))} ${{ atk: 'saldırı', def: 'savunma', lead: 'can', spd: 'hız' }[k]}`;
+    const second = k === 'lead' ? `+${v * CORE2.cap} asker` : k === 'spd' ? `hak ${p(v * CORE2.ap)} hızlı` : k === 'def' && player ? `kayıp ${p(Math.min(GUARD_MAX, v * GUARD))} yaralı döner` : '';
     return second ? `${main} · ${second}` : main;
   }
   // Saygınlık satırı: eşya, saygı seviyesi ve bir sonraki eşiğe ilerleme
@@ -1052,7 +1164,7 @@ export class HUD {
     const one = (r, n) => {
       const C = CHESTS[r.chest.type];
       return `<div class="chestres" style="--cc:${C.color};animation-delay:${0.12 * n}s">
-        <div class="chhd"><span class="cic">${C.icon}</span><b>${esc(C.name)}</b>${r.jackpot ? '<span class="jack">✨ İKRAMİYE ×2</span>' : ''}<small>${esc(r.chest.src)}</small></div>
+        <div class="chhd">${chestIco(t, 'cic')}<b>${esc(C.name)}</b>${r.jackpot ? '<span class="jack">✨ İKRAMİYE ×2</span>' : ''}<small>${esc(r.chest.src)}</small></div>
         <div class="rw-res">${Object.entries(r.res).map(([k, v]) => `<div class="rw-item"><span>${ico(k)}</span><b>+${fmt(v)}</b><small>${esc(RES_INFO[k].name)}</small></div>`).join('')}
           ${r.gems ? `<div class="rw-item gem"><span>💎</span><b>+${fmt(r.gems)}</b><small>Elmas</small></div>` : ''}</div>
         ${revealed ? '' : this.itemsHtml(r.items)}
@@ -1150,10 +1262,7 @@ export class HUD {
         ${UNIT_ORDER.filter((t) => h.u[t] > 0).map((t) => `<div class="hslide"><span class="hu">${unitIcon(t, g.pf)}<span><b>${esc(g.unitName(t))}</b><small>${fmt(h.u[t])} yaralı</small></span></span>
           <input type="range" min="0" max="${h.u[t]}" step="1" value="${sel[t]}" data-hslider="${t}"><b class="hval" data-hv="${t}">${fmt(sel[t])}</b></div>`).join('')}
         <div class="actions"><button class="btn tiny" data-act="hall">Tümünü seç</button><button class="btn tiny" data-act="hclear">Temizle</button></div>
-        <div class="htargets">${s.armies.map((a) => {
-          const free = g.armyCap(a) - g.armyLoad(a) - s.healq.filter((q) => q.aid === a.id).reduce((x, q) => x + unitTotal(q.u), 0);
-          return `<button class="htarget ${this.healArmy === a.id ? 'on' : ''}" data-act="harmy" data-a="${a.id}"><b>${a.name}</b><small>${a.state === 'home' ? 'Başkentte' : 'Sahada'} · boş ${fmt(Math.max(0, free))}</small></button>`;
-        }).join('')}</div>
+        <p class="muted small">İyileşen askerler Kışla'ya döner; oradan istediğin komutanın ordusuna atarsın.</p>
         <div class="hsum"><div data-hsum><b>${fmt(nSel)} asker</b> · ⏱ ${fmtTime(g.healTime(sel) / s.speed)}</div><div class="costs" data-hcost>${nSel ? this.costHtml(g.healCost(sel)) : '<span class="muted">Asker seç</span>'}</div>
           ${err && nSel ? `<div class="warn small">${esc(err)}</div>` : ''}
           <div class="actions"><button class="btn primary" data-act="heal" ${err ? 'disabled' : ''}>🩹 Seçilenleri iyileştir</button></div></div>
@@ -1164,7 +1273,7 @@ export class HUD {
       dyn.hqt = fmtTime(q0.left / s.speed);
       dyn.hqb = `${(100 * (1 - q0.left / q0.total)).toFixed(1)}%`;
       dyn.hqg = `💎 ${g.healSpeedCost()} · Hemen bitir`;
-      html += `<div class="queue"><div class="qtitle">🩹 İyileştirme sırası ${s.healq.length}/3</div>${s.healq.map((q, k) => `<div class="qitem">${UNIT_ORDER.filter((t) => q.u[t]).map((t) => `${unitIcon(t, g.pf)}${fmt(q.u[t])}`).join(' ')} → ${s.armies[q.aid].name} ${k === 0 ? '<span data-k="hqt"></span>' : '<span class="muted">bekliyor</span>'}</div>${k === 0 ? '<div class="bar"><i data-k="hqb" data-bar></i></div>' : ''}`).join('')}
+      html += `<div class="queue"><div class="qtitle">🩹 İyileştirme sırası ${s.healq.length}/3</div>${s.healq.map((q, k) => `<div class="qitem">${UNIT_ORDER.filter((t) => q.u[t]).map((t) => `${unitIcon(t, g.pf)}${fmt(q.u[t])}`).join(' ')} → ${(g.armyById(q.aid) || s.kisla).name} ${k === 0 ? '<span data-k="hqt"></span>' : '<span class="muted">bekliyor</span>'}</div>${k === 0 ? '<div class="bar"><i data-k="hqb" data-bar></i></div>' : ''}`).join('')}
         <div class="actions"><button class="btn tiny gembtn" data-act="speedh"><span data-k="hqg"></span></button></div></div>`;
     }
     html += `<p class="hint">İyileştirme: eğitim maliyetinin %35'i, süre 30 sn + eğitim süresinin yarısı. Yatak sayısını aşan yaralılar ölür.</p>`;
@@ -1180,7 +1289,7 @@ export class HUD {
       const each = (100 * TIER_ITEM_WEIGHT[t]) / tot;
       return `<li>${TIERS[t].roman} · ${TIERS[t].name}: komutan başına <b>%${each.toFixed(1).replace('.', ',')}</b> (${byTier[t].length} komutan, toplam %${(each * byTier[t].length).toFixed(0)})</li>`;
     }).join('');
-    const bc = Object.entries(BANDIT_CHEST).map(([k, v]) => `${g.banditBand({ band: k }).name} %${Math.round(v.p * 100)} ${CHESTS[v.type].icon}`).join(' · ');
+    const bc = Object.entries(BANDIT_CHEST).map(([k, v]) => `${g.banditBand({ band: k }).name} %${Math.round(v.p * 100)} ${chestIco(v.type, 'inl')}`).join(' · ');
     return `<div class="small"><b>Bir eşya çıktığında kimin eşyası olur?</b> Kendi cephenin komutanları ve başlangıç komutanın arasından, kademeye göre ağırlıklı:<ul class="dlist">${rows}</ul>
       <b>Efsanevi Hazine:</b> eşya çıkarsa ilk eşya her zaman bir Efsanevi (III. kademe) komutanın eşyasıdır.<br><b>Eşkıya kampından sandık düşme ihtimali:</b> ${bc}</div>`;
   }
@@ -1196,7 +1305,7 @@ export class HUD {
     let html = `<div class="season-head">
       <div><span class="chnum">Sezon ${p.season}</span> <b>${esc(seasonName(p.season))}</b></div>
       <div class="muted">⏳ Sezon bitimine <span data-k="sleft"></span> · Açılmamış sandıklar ve elmaslar yeni sezona taşınır</div>
-      <div class="plv"><span class="lvbig">${p.lv}</span><div><div class="muted">Zafer Seviyesi · sonraki seviye: ${p.lv < PASS_MAX ? `${CHESTS[chestForLevel(p.lv + 1)].icon} ${esc(CHESTS[chestForLevel(p.lv + 1)].name)}` : '—'}</div>
+      <div class="plv"><span class="lvbig">${p.lv}</span><div><div class="muted">Zafer Seviyesi · sonraki seviye: ${p.lv < PASS_MAX ? `${chestIco(chestForLevel(p.lv + 1), 'inl')} ${esc(CHESTS[chestForLevel(p.lv + 1)].name)}` : '—'}</div>
         <div class="bar"><i data-k="pbar" data-bar></i></div><small data-k="ppts"></small></div></div>
     </div>`;
     html += this.seasonExtras(sig, dyn);
@@ -1204,7 +1313,7 @@ export class HUD {
     html += `${this.premiumTrack() ? '<div class="trlabel">Ücretsiz şerit</div>' : ''}<div class="track">`;
     for (let lv = 2; lv <= PASS_MAX; lv++) {
       const C = CHESTS[chestForLevel(lv)];
-      html += `<div class="tstep ${lv <= p.lv ? 'got' : ''} ${lv === p.lv + 1 ? 'next' : ''}" style="--cc:${C.color}" title="Seviye ${lv}: ${esc(C.name)}"><span>${C.icon}</span><small>${lv}</small></div>`;
+      html += `<div class="tstep ${lv <= p.lv ? 'got' : ''} ${lv === p.lv + 1 ? 'next' : ''}" style="--cc:${C.color}" title="Seviye ${lv}: ${esc(C.name)}">${chestIco(chestForLevel(lv))}<small>${lv}</small>${lv <= p.lv ? '<i class="tchk">✓</i>' : ''}</div>`;
     }
     html += `</div>${this.premiumTrack() ? `<div class="trlabel">🚩 Altın Sancak şeridi</div>${this.premiumTrack()}` : ''}`;
     // Sandıklar
@@ -1214,7 +1323,7 @@ export class HUD {
       for (const c of p.chests) (by[c.type] ||= []).push(c);
       html += `<div class="chests">${CHEST_ORDER.filter((t) => by[t]).map((t) => {
         const C = CHESTS[t], c = by[t][0];
-        return `<div class="chestcard" style="--cc:${C.color}"><span class="cic">${C.icon}</span><b>${esc(C.name)}</b><small>×${by[t].length}</small>
+        return `<div class="chestcard" style="--cc:${C.color}">${chestIco(t, 'cic')}<b>${esc(C.name)}</b><small>×${by[t].length}</small>
           <button class="btn tiny primary" data-act="chest" data-id="${c.id}">Aç</button></div>`;
       }).join('')}</div>${p.chests.length > 1 ? `<div class="actions"><button class="btn primary" data-act="chestall">🎁 Tümünü aç (${p.chests.length})</button></div>` : ''}`;
     } else html += `<p class="muted">Açılmamış sandığın yok. Şan puanı topla, seviye atla ve sezon hedeflerini tamamla.</p>`;
@@ -1222,8 +1331,8 @@ export class HUD {
     html += `<h4 class="sec">Sezon hedefleri</h4>`;
     for (const goal of seasonGoals(p.season)) {
       const cur = Math.min(goal.target, p.c[goal.id] || 0), done = p.goalsDone.includes(goal.id), C = CHESTS[goal.chest];
-      html += `<div class="qcard ${done ? 'claimed' : ''}"><div class="qhead"><b>${esc(goal.name)}</b>${done ? `<span class="pos">✓ ${C.icon} kazanıldı</span>` : `<small class="muted">${fmt(cur)} / ${fmt(goal.target)}</small>`}</div>
-        <div class="dmeta">${esc(goal.desc(goal.target))} · Ödül: ${C.icon} ${esc(C.name)}</div>${done ? '' : `<div class="bar"><i style="width:${(100 * cur) / goal.target}%"></i></div>`}</div>`;
+      html += `<div class="qcard ${done ? 'claimed' : ''}"><div class="qhead"><b>${esc(goal.name)}</b>${done ? `<span class="pos">✓ ${chestIco(goal.chest, 'inl')} kazanıldı</span>` : `<small class="muted">${fmt(cur)} / ${fmt(goal.target)}</small>`}</div>
+        <div class="dmeta">${esc(goal.desc(goal.target))} · Ödül: ${chestIco(goal.chest, 'inl')} ${esc(C.name)}</div>${done ? '' : `<div class="bar"><i style="width:${(100 * cur) / goal.target}%"></i></div>`}</div>`;
     }
     // Elmas
     html += `<h4 class="sec">💎 Elmas</h4><div class="gembox"><div class="gembal">💎 <b>${fmt(g.s.gems)}</b> elmasın var</div>
@@ -1234,7 +1343,7 @@ export class HUD {
       <div class="actions"><button class="btn primary" data-act="open" data-m="store">💎 Hazine'yi aç</button></div></div>`;
     // Olasılıklar
     html += `<details class="rsec"><summary>🎲 Sandık içerikleri ve olasılıklar</summary><table class="rtable odds"><thead><tr><th>Sandık</th><th>Kaynak</th><th>💎 Elmas</th><th>✨ İkramiye</th><th>🎖️ Komutan eşyası</th></tr></thead><tbody>
-      ${CHEST_ORDER.map((t) => { const C = CHESTS[t]; return `<tr><td>${C.icon} <b>${esc(C.name)}</b></td><td>${C.res.kinds[0] === C.res.kinds[1] ? C.res.kinds[0] : `${C.res.kinds[0]}–${C.res.kinds[1]}`} çeşit, her biri ${fmt(C.res.amount[0])}–${fmt(C.res.amount[1])}</td><td>%${Math.round(C.gem.p * 100)} ihtimalle ${C.gem.amount[0]}–${C.gem.amount[1]}</td><td>${C.jackpot ? `%${Math.round(C.jackpot * 100)} ihtimalle her şey ×2` : '—'}</td><td>%${Math.round(C.items.p * 100)} ihtimalle ${C.items.count[0] === C.items.count[1] ? C.items.count[0] : `${C.items.count[0]}–${C.items.count[1]}`} eşya</td></tr>`; }).join('')}
+      ${CHEST_ORDER.map((t) => { const C = CHESTS[t]; return `<tr><td>${chestIco(t, 'inl')} <b>${esc(C.name)}</b></td><td>${C.res.kinds[0] === C.res.kinds[1] ? C.res.kinds[0] : `${C.res.kinds[0]}–${C.res.kinds[1]}`} çeşit, her biri ${fmt(C.res.amount[0])}–${fmt(C.res.amount[1])}</td><td>%${Math.round(C.gem.p * 100)} ihtimalle ${C.gem.amount[0]}–${C.gem.amount[1]}</td><td>${C.jackpot ? `%${Math.round(C.jackpot * 100)} ihtimalle her şey ×2` : '—'}</td><td>%${Math.round(C.items.p * 100)} ihtimalle ${C.items.count[0] === C.items.count[1] ? C.items.count[0] : `${C.items.count[0]}–${C.items.count[1]}`} eşya</td></tr>`; }).join('')}
       </tbody></table>${this.itemOddsHtml()}<p class="muted small">Kaynak türleri rastgele seçilir. Sandık kaynakları Depo sınırını aşabilir.</p></details>`;
     html += `<details class="rsec"><summary>🏅 Şan puanı nasıl kazanılır?</summary><ul class="dlist" style="padding:8px 12px">${Object.values(POINTS).map((x) => `<li>${esc(x.name)}: <b>+${esc(String(x.pts))}</b></li>`).join('')}</ul>
       <p class="muted small">Seviye için gereken puan her seviyede artar (80, 102, 124…). Ödül: her seviyede bir sandık — her 3. seviyede Gümüş, 10·20·25'te Altın, 30'da Efsanevi Hazine.</p></details>`;
@@ -1262,7 +1371,7 @@ export class HUD {
     const lv = owned ? g.cmdLevel(id) : 1;
     const tal = owned ? g.cmdTalents(id) : {};
     const free = owned ? g.talentFree(id) : 0;
-    const sig = [id, owned, lv, g.cmdXp(id), JSON.stringify(tal), free, g.s.res.gold >= respecCost(lv).gold];
+    const sig = [id, owned, lv, g.cmdXp(id), JSON.stringify(tal), free, g.s.res.gold >= respecCost(lv).gold, JSON.stringify(g.s.cmd.lv[id]?.cp || {}), JSON.stringify(g.s.cmd.acad || {})];
     const a = owned && g.cmdArmy(id);
     let html = `<div class="prof-head" style="--tc:${T.color}">${this.cmdPortrait(id)}
       <div><b>${esc(d.name)}</b><small>${esc(d.title)} · <span class="tier">Kademe ${T.roman} · ${T.name}</span>${a ? ` · ⚔️ ${a.name}` : ''}</small>
@@ -1288,7 +1397,7 @@ export class HUD {
     const total = talentPoints(lv), k = tierK(d);
     html += `<h4 class="sec">Yetenek ağacı</h4>
       <div class="tpoints"><span>${owned ? `⭐ Kullanılabilir puan: <b>${free}</b> · Harcanan ${total - free}/${total}` : '🔒 Komutanı açınca yetenek seçebilirsin'}</span>
-      <span class="tierk" style="--tc:${T.color}">Kademe ${T.roman} · yetenek gücü ×${String(k).replace('.', ',')}${d.tier < 3 ? ' (Efsanevi komutanlarda ×1,3)' : ''}</span>
+      <span class="tierk" style="--tc:${T.color}">Kademe ${T.roman} · yetenek gücü ×${String(Math.round(k * TALENT_STAT * 100) / 100).replace('.', ',')} (🎲 ×${String(Math.round(k * TALENT_CHANCE * 100) / 100).replace('.', ',')})${d.tier < 3 ? ' · efsanevilerde daha güçlü' : ''}</span>
       <span class="muted">Her seviyede ~0,9 puan (50. seviyede 44). 🎲 işaretli yetenekler ihtimal bazlıdır.</span></div><div class="tree">`;
     [...(COMMANDER_BRANCHES[id] || COMMANDER_BRANCHES.starter), signatureBranch(id)].filter(Boolean).forEach((b, bi) => {
       const B = BRANCHES[b];
@@ -1300,8 +1409,8 @@ export class HUD {
         const lockNeed = t.slot !== 'main' && (tal[`${b}.main`] || 0) < subReq(B, t.slot);
         html += `<div class="tnode ${t.slot === 'main' ? 'main' : 'sub'} ${r ? 'on' : ''} ${lockNeed ? 'locked' : ''}">
           <div class="tn-head"><b>${n.chance ? '🎲 ' : ''}${esc(n.name)}</b><span class="rank">${r}/${MAX_RANK}</span></div>
-          <div class="tn-desc">${esc(n.desc(Math.max(1, r), k))}</div>
-          ${r && r < MAX_RANK ? `<div class="tn-next">Sonraki: ${esc(n.desc(r + 1, k))}</div>` : ''}
+          <div class="tn-desc">${esc(n.desc(Math.max(1, r), g.nodeK(n, d)))}</div>
+          ${r && r < MAX_RANK ? `<div class="tn-next">Sonraki: ${esc(n.desc(r + 1, g.nodeK(n, d)))}</div>` : ''}
           ${lockNeed ? `<div class="tn-lock">🔒 ${esc(B.main.name)} Kd. ${subReq(B, t.slot)} gerekli</div>`
             : owned && r < MAX_RANK ? `<button class="btn tiny ${e ? '' : 'primary'}" data-act="talent" data-c="${id}" data-k="${t.key}" ${e ? 'disabled' : ''} title="${esc(e || '')}">＋ Öğren</button>` : ''}
         </div>`;
@@ -1311,21 +1420,41 @@ export class HUD {
     html += `</div>`;
     if (owned) {
       const re = g.respecCheck(id);
-      html += `<div class="actions"><button class="btn" data-act="respec" data-c="${id}" ${re ? 'disabled' : ''} title="${esc(re || '')}">↺ Yetenekleri sıfırla (🪙${fmt(respecCost(lv).gold)})</button>
+      html += `<div class="actions"><button class="btn" data-act="respec" data-c="${id}" ${re ? 'disabled' : ''} title="${esc(re || '')}">↺ Puanları sıfırla (🪙${fmt(respecCost(lv).gold)})</button>
+        <button class="btn" data-act="open" data-m="academy">🏛️ Harp Akademisi</button>
         <button class="btn" data-act="open" data-m="commanders">🎖️ Tüm komutanlar</button></div>`;
     }
     return { title: `${d.name} — Profil`, sig: sig.join('|'), html, dyn };
+  }
+
+  // Harp Akademisi: tüm komutanları güçlendiren kalıcı ağaç
+  view_academy() {
+    const g = this.g, s = g.s;
+    const sig = [JSON.stringify(s.cmd.acad || {}), s.bld.saray, ...ACAD_ORDER.map((k) => !g.acadCheck(k))];
+    let html = `<p class="muted">Akademi tüm komutanlarına aynı anda etki eder ve Hanedan kurunca da korunur. Her kademe daha yüksek Saray seviyesi ister.</p><div class="acad">`;
+    for (const k of ACAD_ORDER) {
+      const A = ACADEMY[k], r = g.acadRank(k), e = g.acadCheck(k);
+      const pips = Array.from({ length: ACAD_MAX }, (_, i) => `<i class="${i < r ? 'on' : ''}"></i>`).join('');
+      html += `<div class="anode ${r ? 'on' : ''}"><div class="an-head"><span class="an-ico">${A.icon}</span><b>${esc(A.name)}</b><span class="rpips">${pips}</span></div>
+        <div class="tn-desc">${r ? esc(A.desc(r)) : '<span class="muted">Henüz yok</span>'}</div>
+        ${r < ACAD_MAX ? `<div class="tn-next">Sonraki: ${esc(A.desc(r + 1))}</div>
+        <div class="costs">${this.costHtml(acadCost(r))}<span class="cost ${s.bld.saray >= acadSaray(r) ? '' : 'neg'}">🏰 Saray ${acadSaray(r)}</span></div>
+        <button class="btn tiny ${e ? '' : 'primary'}" data-act="acad" data-k="${k}" ${e ? 'disabled' : ''} title="${esc(e || '')}">⬆ Yükselt${e ? ` · ${esc(e)}` : ''}</button>` : '<div class="pos">✓ Azami kademe</div>'}</div>`;
+    }
+    html += `</div><div class="actions"><button class="btn" data-act="open" data-m="commanders">🎖️ Tüm komutanlar</button></div>`;
+    return { title: '🏛️ Harp Akademisi', sig: sig.join('|'), html };
   }
 
   view_commanders() {
     const g = this.g, s = g.s;
     const sig = [s.cmd.owned.join(), s.armies.map((a) => a.cmd + a.state).join(), JSON.stringify(s.cmd.lv), JSON.stringify(s.cmd.items || {}), s.cmd.owned.map((id) => g.apOf(id)).join()];
     const S = SIDES[g.side()], O = SIDES[g.side() === 'hilal' ? 'hac' : 'hilal'];
-    let html = `<div class="actions"><button class="btn" data-act="open" data-m="collection">📖 Koleksiyon ${g.collection().owned.length}/${g.collection().all.length}${g.collReady().length ? ' · 🎁' : ''}</button></div><p class="muted">Cephen: <b>${S.icon} ${S.name}</b> · Aktif komutan: <b>${g.activeCommanders()}/${MAX_ACTIVE}</b> · Her ordunun sefere çıkması için bir komutan gerekir. Her komutanın kendine özel bir eşyası vardır: 3 eşya komutanı açar (Saygı I), 6 eşya Saygı II, 9 eşya Saygı III. Her saygı seviyesi yetenek ağacının bir dalını açar. Eşyalar sandıklardan ve görevlerden gelir. ${O.icon} ${O.name} cephesinin komutanlarını alamazsın.</p>`;
+    sig.push(JSON.stringify(s.cmd.acad || {}));
+    let html = `<div class="actions"><button class="btn primary" data-act="open" data-m="academy">🏛️ Harp Akademisi</button><button class="btn" data-act="open" data-m="collection">📖 Koleksiyon ${g.collection().owned.length}/${g.collection().all.length}${g.collReady().length ? ' · 🎁' : ''}</button></div><p class="muted">Cephen: <b>${S.icon} ${S.name}</b> · Komutan: <b>${s.cmd.owned.length}</b> · Her komutanın kendi ordusu vardır; askerleri Kışla'dan istediğin komutana atarsın. Her komutanın kendine özel bir eşyası vardır: 3 eşya komutanı açar (Saygı I), 6 eşya Saygı II, 9 eşya Saygı III. Her saygı seviyesi yetenek ağacının bir dalını açar. Eşyalar sandıklardan ve görevlerden gelir. ${O.icon} ${O.name} cephesinin komutanlarını alamazsın.</p>`;
     html += `<h4 class="sec">Komutanların</h4>`;
     for (const id of s.cmd.owned) {
       const a = g.cmdArmy(id);
-      const free = g.talentFree(id);
+      const free = g.pointsFree(id);
       sig.push(id + free);
       html += this.cmdCard(id, `<div class="cfoot">${a ? `<span class="chip">⚔️ ${a.name}${a.state !== 'home' ? ' · seferde' : ''}</span>` : '<span class="chip neutral">Boşta</span>'}
         ${g.apOf(id) < AP_MAX ? `<button class="btn tiny gembtn" data-act="apfill" data-c="${id}" title="Hareket haklarını doldur">🏃 ${g.apOf(id)}/${AP_MAX} · 💎30</button>` : ''}
@@ -1415,7 +1544,7 @@ export class HUD {
       <p class="muted">${r.defense ? `${esc(r.army)} saldırdı → ${esc(r.target)}` : `${esc(r.army)} → ${esc(r.target)}`}${wallTxt}</p>
       ${r.defense ? `<p class="muted">🛡️ Savunan: garnizon${r.guards?.length ? ' + ' + esc(r.guards.join(', ')) : ''}${r.cmd ? ` (🎖️ ${esc(r.cmd)})` : ''} · Düşman komutanı: ${esc(r.enemyCmd)}${r.enemyLv ? ` (Sv. ${r.enemyLv})` : ''}</p>` : ''}
       ${!r.defense && r.cmd ? `<p class="muted">🎖️ Komutan: ${esc(r.cmd)}${r.loot ? ` · Ganimet 🪙${fmt(r.loot)}` : ''}</p>` : ''}
-      ${r.banditLoot ? `<p class="pos">☠ Eşkıya kampı (Sv. ${r.banditLv}) dağıtıldı · Ganimet: ${Object.entries(r.banditLoot).map(([k, v]) => `${ico(k)}${fmt(v)}`).join(' ')}${r.banditChest ? ` · ${CHESTS[r.banditChest].icon} ${CHESTS[r.banditChest].name} düştü!` : ''}</p>` : ''}
+      ${r.banditLoot ? `<p class="pos">☠ Eşkıya kampı (Sv. ${r.banditLv}) dağıtıldı · Ganimet: ${Object.entries(r.banditLoot).map(([k, v]) => `${ico(k)}${fmt(v)}`).join(' ')}${r.banditChest ? ` · ${chestIco(r.banditChest, 'inl')} ${CHESTS[r.banditChest].name} düştü!` : ''}</p>` : ''}
       ${this.procsHtml(r)}
       ${r.xp ? `<p class="xpline">✨ +${fmt(r.xp)} tecrübe${r.lvUp ? ` · <b>${r.lvUp} seviye atladı${r.lv ? ` (Sv. ${r.lv})` : ''}!</b>` : ''}</p>` : ''}
       ${r.note ? `<p class="warn">${esc(r.note)}</p>` : ''}
@@ -1521,7 +1650,7 @@ export class HUD {
   view_faction() {
     const f = FACTIONS[this.g.pf];
     const uq = f.unique;
-    const html = `<div class="fhead" style="--fc:${f.color}"><i></i><div><b>${esc(f.name)}</b><p>${esc(f.ruler)} · Başkent: ${esc(f.capital.name)}</p></div></div>
+    const html = `<div class="fhead" style="--fc:${f.color}">${flagIco(this.g.pf, 'fl-big')}<div><b>${esc(f.name)}</b><p>${esc(f.ruler)} · Başkent: ${esc(f.capital.name)}</p></div></div>
       <p>${esc(f.desc)}</p>
       <div class="row"><span class="lbl">Özellik</span><span>${esc(f.trait.text)}</span></div>
       <div class="row"><span class="lbl">Özel birlik</span><span>${ico(uq.type)} <b>${esc(uq.name)}</b> (${UNITS[uq.type].name} yerine)</span></div>

@@ -73,7 +73,9 @@ export const BanditMixin = {
     for (let tries = 0; tries < 80; tries++) {
       const t = tiles[Math.floor(Math.random() * tiles.length)];
       if (t.terrain === 'su' || t.city || s.owner[t.i] || s.bandits[t.i]) continue;
-      if (nearMe) { const d = hexDistance(t.col, t.row, myCap.col, myCap.row); if (d < 4 || d > 18) continue; }
+      // Harita çok büyük: uzak kamplar da oyuncunun erişebileceği bölgede (başkente en çok 45 altıgen) çıkar
+      const dm = hexDistance(t.col, t.row, myCap.col, myCap.row);
+      if (nearMe ? dm < 4 || dm > 18 : dm > 45) continue;
       if (this.s.raids.some((r) => r.state === 'out' && r.target === t.i)) continue;
       if (this.s.armies.some((a) => a.state !== 'home' && a.target === t.i)) continue;
       if (caps.some((ci) => hexDistance(t.col, t.row, tiles[ci].col, tiles[ci].row) < 4)) continue;

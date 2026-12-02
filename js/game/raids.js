@@ -10,9 +10,18 @@ import { fight } from './combat.js';
 
 const RAID_SLOW = 0.6;   // sefer orduları ağır yürür: oyuncuya tepki süresi kalır
 const ORIGIN_MAX = 12;    // seferin çıkabileceği en uzak mesafe (altıgen)
-// Seferler sınırdan çıkar; ordu önce çıkış noktasında toplanır (bekler), sonra yürür. Toplam süre en az:
-const MIN_MARCH = 75;    // oyuncuya saldırıda (oyuncuya savunma için tepki süresi)
-const MIN_EXPAND = 120;  // diğer seferlerde (yapay zekânın büyüme hızını dengeler)
+// Ordular haritada beklemez, göründükleri andan itibaren yürür.
+//  • Oyuncuya saldırı: ordu kendi topraklarının içinden (RAID_DEPTH altıgen geriden) çıkar ve yolu en az
+//    MIN_MARCH sürecek kadar ağır yürür → oyuncunun savunma için tepki süresi, ordu görünür biçimde yaklaşırken geçer.
+//  • Diğer seferler: yürüyüş kısa olsa da devletin o sefer yuvası MIN_EXPAND boyunca dolu sayılır (görünmeyen
+//    hazırlık süresi) → yapay zekânın büyüme hızı eskisiyle aynı kalır.
+const MIN_MARCH = 75;
+const MIN_EXPAND = 120;
+const RAID_DEPTH = 6;
+// Genişleme seferleri de biraz içeriden çıkar ve en az EXPAND_WALK sn görünür biçimde yürür
+const EXPAND_DEPTH = 4;
+const EXPAND_WALK = 30;
+export const AI_WAR_OVERCAP = 1.25; // savaştaki yapay zekâ, düşman toprağı alırken toprak sınırını bu kadar aşabilir
 
 export const isRaid = (r) => r.kind !== 'expand';
 
@@ -38,24 +47,40 @@ export const RaidMixin = {
   // Seferin çıkış noktası: hedefe EN YAKIN kendi bölgesi (sınırdaki komşu altıgen; deniz aşırı seferde en yakın kıyı).
   // Böylece ordu başka devletlerin topraklarının içinden geçmeden, sınırdan saldırır.
   // (Oyuncuya tepki süresi MIN_MARCH ile korunur.) Eşit uzaklıkta şehir ve kale tercih edilir.
-  raidOrigin(fid, target) {
+  // depth > 0: hedefe bu kadar uzaktaki kendi bölgeleri tercih edilir (oyuncuya saldırıda ordu içeriden gelir)
+  raidOrigins(fid, target, depth = 0) {
     const tiles = this.w.tiles, owner = this.s.owner, T = tiles[target];
-    let best = -1, bs = Infinity;
+    const out = [];
     for (let j = 0; j < tiles.length; j++) {
       if (owner[j] !== fid) continue;
       const d = hexDistance(tiles[j].col, tiles[j].row, T.col, T.row);
       if (d > ORIGIN_MAX) continue;
-      const sc = d - (tiles[j].city ? 0.3 : 0) - (tiles[j].capitalOf ? 0.2 : 0) + Math.random() * 0.1;
-      if (sc < bs) { bs = sc; best = j; }
+      const sc = (depth ? Math.abs(d - depth) : d) - (tiles[j].city ? 0.3 : 0) - (tiles[j].capitalOf ? 0.2 : 0) + Math.random() * 0.1;
+      out.push([sc, j]);
     }
-    return best;
+    return out.sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  },
+  raidOrigin(fid, target) { return this.raidOrigins(fid, target)[0] ?? -1; },
+  // Geriden çıkan seferin yolu yalnızca kendi topraklarından (ve denizden) geçmeli; olmazsa en yakın sınırdan çıkar
+  raidRoute(fid, target, kind) {
+    const owner = this.s.owner, tiles = this.w.tiles;
+    for (const from of this.raidOrigins(fid, target, kind === 'raid' ? RAID_DEPTH : EXPAND_DEPTH).slice(0, 6)) {
+      const p = this.findPath(from, target, fid);
+      if (p && p.length >= 2 && p.slice(0, -1).every((j) => owner[j] === fid || tiles[j].terrain === 'su')) return p;
+    }
+    const from = this.raidOrigin(fid, target);
+    return from < 0 ? null : this.findPath(from, target, fid);
+  },
+  // Görünmeyen hazırlık: devletin sefer yuvalarının boşalacağı anlar
+  aiBusy(ai) {
+    ai.busy = (ai.busy || []).filter((t) => t > this.s.t);
+    return ai.busy.length;
   },
 
   launchRaid(fid, ai, target, kind = 'raid') {
-    const from = this.raidOrigin(fid, target);
-    if (from < 0) return false;
-    const path = this.findPath(from, target, fid);
+    const path = this.raidRoute(fid, target, kind);
     if (!path || path.length < 2) return false;
+    const from = path[0];
     const d = this.defenders(target);
     const strength = unitTotal(d.units) * d.wall * d.bonus;
     const n = Math.round(strength * (1.45 + 0.05 * ai.palace) * (0.9 + Math.random() * 0.25) + 40);
@@ -70,13 +95,12 @@ export const RaidMixin = {
       state: 'out', kind, path, cum: null, el: 0,
     };
     r.cum = this.routeTimes(r, path, RAID_SLOW, fid);
-    const tot = r.cum[r.cum.length - 1], min = kind === 'raid' ? MIN_MARCH : MIN_EXPAND;
-    if (tot < min) {
-      // Toplanma: çıkış altıgeni iki kez yazılır, ordu ilk aralıkta yerinde bekler
-      const prep = min - tot;
-      r.path = [path[0], ...path];
-      r.cum = [0, ...r.cum.map((c) => c + prep)];
-    }
+    const tot = r.cum[r.cum.length - 1];
+    // Beklemeden yürür; yol kısaysa ağırlaşır (saldırıda tepki süresi, genişlemede görünürlük için)
+    const walk = kind === 'raid' ? MIN_MARCH : EXPAND_WALK;
+    if (tot < walk) r.cum = r.cum.map((c) => (c * walk) / tot);
+    // Sefer yuvası en az MIN_EXPAND (saldırıda MIN_MARCH) dolu kalır
+    ai.busy = [...(ai.busy || []), this.s.t + Math.max(r.cum[r.cum.length - 1], kind === 'raid' ? MIN_MARCH : MIN_EXPAND)];
     this.s.raids.push(r);
     ai.power -= strength * 0.6;
     if (kind !== 'raid') { this.emit('change'); return true; }
@@ -194,7 +218,8 @@ export const RaidMixin = {
   expandResolve(r) {
     const i = r.target, fid = r.fid, o = this.s.owner[i], t = this.w.tiles[i];
     // Varışta da sınır kuralı: devletin bu altıgene komşu (ya da deniz bağlantılı) toprağı kalmış olmalı
-    const valid = o !== fid && o !== this.pf && !t.capitalOf && (!o || this.atWar(fid, o)) && this.count[fid].tiles < this.cap(fid) && this.reachable(i, fid);
+    const room = this.count[fid].tiles < this.cap(fid) * (o ? AI_WAR_OVERCAP : 1);
+    const valid = o !== fid && o !== this.pf && !this.capitalLocked(i) && !(t.capitalOf && !o) && (!o || this.atWar(fid, o)) && room && this.reachable(i, fid);
     if (!valid) { this.raidReturn(r); return; }
     const d = this.defenders(i);
     const effA = this.cmdEffects(r);
@@ -210,7 +235,9 @@ export const RaidMixin = {
     r.units = { ...res.A };
     this.emit('clash', i, res.win);
     if (res.win) {
+      const fallen = t.capitalOf && t.capitalOf === o ? o : null;
       this.setOwner(i, fid);
+      if (fallen) this.eliminate(fallen, fid);
       if (t.city) this.log(`${FACTIONS[fid].short}, ${t.city.name} şehrini fethetti${o ? ` (${FACTIONS[o].short} elinden)` : ''}.`, 'ai', { tile: i });
     } else {
       this.s.gar[i] = { u: { ...res.D }, until: this.s.t + 120 };

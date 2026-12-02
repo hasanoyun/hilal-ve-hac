@@ -57,11 +57,11 @@ export const HospitalMixin = {
     if (n < 1) return 'İyileştirilecek asker seçilmedi';
     for (const t of UNIT_ORDER) if ((units[t] || 0) > this.s.hosp.u[t]) return 'Hastanede o kadar yaralı yok';
     if (this.s.healq.length >= HEAL_QUEUE) return `İyileştirme sırası dolu (en çok ${HEAL_QUEUE})`;
-    const a = this.s.armies[aid];
+    const a = this.armyById(aid);
     if (!a) return 'Ordu seç';
     const healing = this.s.healq.filter((q) => q.aid === aid).reduce((s, q) => s + unitTotal(q.u), 0);
     if (this.armyLoad(a) + healing + n > this.armyCap(a)) return `${a.name} kapasitesi yetmiyor`;
-    if ((units.ozel || 0) && this.eliteLoad(a) + (units.ozel || 0) > this.eliteCap()) return 'Seçkin birlik sınırı dolu';
+    if ((units.ozel || 0) && this.eliteLoad(a) + (units.ozel || 0) > this.eliteCap(a)) return 'Seçkin birlik sınırı dolu';
     if (!this.canAfford(this.healCost(units))) return 'Kaynak yetersiz';
     return null;
   },
@@ -83,16 +83,17 @@ export const HospitalMixin = {
     q.left -= dt;
     if (q.left > 0) return;
     this.s.healq.shift();
-    const a = this.s.armies[q.aid];
+    const a = this.armyById(q.aid) || this.s.kisla;
     for (const t of UNIT_ORDER) { if (a.state === 'home') a.units[t] += q.u[t]; else a.pending[t] += q.u[t]; }
-    this.log(`🩹 ${unitTotal(q.u)} asker iyileşti ve ${a.name}${a.state === 'home' ? '\'na katıldı' : ' için başkentte bekliyor (takviye)'}.`, 'train');
+    this.log(`🩹 ${unitTotal(q.u)} asker iyileşti ve ${a.id === -1 ? "Kışla'ya döndü" : a.state === 'home' ? `${a.name}'na katıldı` : `${a.name} için başkentte bekliyor (takviye)`}.`, 'train');
     this.emit('change');
   },
   // Tek dokunuşla: yaralıları boş yeri en çok olan ordulardan başlayarak dağıtıp iyileştirir
   healAll() {
     const h = this.s.hosp.u;
     if (unitTotal(h) < 1) return { err: 'Hastanede yaralı yok' };
-    const armies = [...this.s.armies].map((a) => ({ a, free: this.armyCap(a) - this.armyLoad(a) - this.s.healq.filter((q) => q.aid === a.id).reduce((s, q) => s + unitTotal(q.u), 0), efree: this.eliteCap() - this.eliteLoad(a) }))
+    // İyileşenler Kışla'ya döner (oradan istenen komutanın ordusuna atanır)
+    const armies = [this.s.kisla].map((a) => ({ a, free: this.armyCap(a) - this.armyLoad(a) - this.s.healq.filter((q) => q.aid === a.id).reduce((s, q) => s + unitTotal(q.u), 0), efree: this.eliteCap(a) - this.eliteLoad(a) }))
       .filter((x) => x.free > 0).sort((x, y) => y.free - x.free);
     let started = 0, total = 0;
     for (const x of armies) {
@@ -112,7 +113,7 @@ export const HospitalMixin = {
       if (unitTotal(pick) < 1) continue;
       if (!this.heal(pick, x.a.id)) { started++; total += unitTotal(pick); }
     }
-    if (!started) return { err: armies.length ? 'Kaynak yetersiz ya da sıra dolu' : 'Ordularda boş yer yok — kışlaları yükselt' };
+    if (!started) return { err: armies.length ? 'Kaynak yetersiz ya da sıra dolu' : 'Kışla dolu — askerleri ordulara ata ya da kışlaları yükselt' };
     return { started, total };
   },
   healSpeedCost() { return this.s.healq[0] ? Math.max(1, Math.ceil(this.s.healq[0].left / 60)) : 0; },

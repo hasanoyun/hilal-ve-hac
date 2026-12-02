@@ -9,6 +9,7 @@ import { isRaid } from '../game/raids.js';
 const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
 const mmss = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 import { renderTerrainCanvas, drawOwnership } from './render.js';
+import { ROMAN } from '../game/game.js';
 import { mapImg } from '../ui/art.js';
 
 // Yürüyen ordu şeridi: 8 kare (0-3 atlı komutan, 4-7 asker), her biri MARCH_CELL piksel
@@ -30,20 +31,27 @@ export class MapScene extends Phaser.Scene {
 
   create() {
     const w = this.world;
-    // Büyük harita: zemin, her biri GPU doku sınırına (4096 px) sığan parçalar halinde çizilir.
-    const ts = 1.5, CH = Math.floor(4096 / ts);
+    // Büyük harita: zemin parçalar halinde çizilir. Telefon belleğine sığsın diye karalı parçalar ×1,2,
+    // yalnızca açık deniz olan parçalar ×0,35 çözünürlükte (düz su bulanık görünmez).
+    const ts = 1.2, CH = 1024;
+    const land = w.tiles.filter((t) => t.terrain !== 'su');
     let n = 0;
     for (let cy = 0; cy < w.height; cy += CH) {
       for (let cx = 0; cx < w.width; cx += CH) {
         const rect = { x: cx, y: cy, w: Math.min(CH, w.width - cx), h: Math.min(CH, w.height - cy) };
+        const M = 60;
+        const hasLand = land.some((t) => t.x > rect.x - M && t.x < rect.x + rect.w + M && t.y > rect.y - M && t.y < rect.y + rect.h + M);
+        const k = hasLand ? ts : 0.35;
         const key = `terrain${n++}`;
-        this.textures.addCanvas(key, renderTerrainCanvas(w, ts, rect));
-        this.add.image(cx, cy, key).setOrigin(0).setScale(1 / ts);
+        this.textures.addCanvas(key, renderTerrainCanvas(w, k, rect));
+        this.add.image(cx, cy, key).setOrigin(0).setScale(1 / k);
       }
     }
 
-    this.ownTex = this.textures.createCanvas('own', Math.ceil(w.width), Math.ceil(w.height));
-    this.add.image(0, 0, 'own').setOrigin(0);
+    // Sahiplik katmanı yarım çözünürlükte (yalnızca sınır çizgileri)
+    this.ownK = 0.5;
+    this.ownTex = this.textures.createCanvas('own', Math.ceil(w.width * this.ownK), Math.ceil(w.height * this.ownK));
+    this.add.image(0, 0, 'own').setOrigin(0).setScale(1 / this.ownK);
     this.redrawOwn();
 
     this.flash = this.add.graphics();
@@ -61,14 +69,18 @@ export class MapScene extends Phaser.Scene {
     });
 
     this.initMarchArt();
+    this.initCapitalFlags();
 
     // Ordular
     this.pathG = this.add.graphics();
     const color = Phaser.Display.Color.HexStringToColor(FACTIONS[this.g.pf].color).color;
-    this.armyObjs = this.g.s.armies.map((a, k) => {
+    // Ordu sayısı sınırsız: sonradan kurulan ordular için nesne gerektikçe üretilir (makeArmyObj)
+    this.armyColor = color;
+    this.makeArmyObj = (k) => {
+      const a = this.g.s.armies[k];
       const c = this.add.container(0, 0);
       const troop = this.makeTroop(this.g.pf, color, 0xfff6dc);
-      const roman = ['I', 'II', 'III'][k] || String(k + 1);
+      const roman = ROMAN[k] || String(k + 1);
       let parts;
       if (troop) {
         // Ordu numarası küçük bir rozet olarak sayının yanında
@@ -84,7 +96,8 @@ export class MapScene extends Phaser.Scene {
       c.add(parts);
       c.setVisible(false);
       return { c, cnt };
-    });
+    };
+    this.armyObjs = this.g.s.armies.map((a, k) => this.makeArmyObj(k));
 
     this.raidObjs = new Map();
     this.convoyObjs = new Map();
@@ -242,12 +255,14 @@ export class MapScene extends Phaser.Scene {
     const c = this.add.container(t.x, t.y - 30 * s).setDepth(9).setAlpha(0);
     const pole = this.add.rectangle(0, -9 * s, 1.8 * s, 22 * s, 0x3b2a1a).setStrokeStyle(0.8 * s, 0xe0b955);
     const knob = this.add.circle(0, -20 * s, 1.8 * s, 0xe0b955);
-    const flag = this.add.triangle(1 * s, -19 * s, 0, 0, 13 * s, 4 * s, 0, 8 * s, col).setOrigin(0, 0).setStrokeStyle(0.8 * s, 0xfff1c4);
+    const flag = this.textures.exists(`flag_${fid}`)
+      ? this.add.image(0.8 * s, -20.5 * s, `flag_${fid}`).setOrigin(0, 0).setDisplaySize(15 * s, 13.4 * s)
+      : this.add.triangle(1 * s, -19 * s, 0, 0, 13 * s, 4 * s, 0, 8 * s, col).setOrigin(0, 0).setStrokeStyle(0.8 * s, 0xfff1c4);
     const ring = this.add.circle(0, 2 * s, 4 * s, 0x000000, 0).setStrokeStyle(1.5 * s, 0xe0b955);
     c.add([ring, pole, flag, knob]);
     this.tweens.add({ targets: c, y: t.y, alpha: 1, duration: 420, ease: 'Back.easeOut' });
     this.tweens.add({ targets: ring, scale: 3, alpha: 0, delay: 380, duration: 600, ease: 'Quad.easeOut' });
-    this.tweens.add({ targets: flag, scaleX: 0.75, duration: 260, yoyo: true, repeat: 5, delay: 420, ease: 'Sine.easeInOut' });
+    this.tweens.add({ targets: flag, scaleX: flag.scaleX * 0.75, duration: 260, yoyo: true, repeat: 5, delay: 420, ease: 'Sine.easeInOut' });
     this.tweens.add({ targets: c, alpha: 0, delay: 2600, duration: 700, onComplete: () => c.destroy() });
   }
 
@@ -261,7 +276,8 @@ export class MapScene extends Phaser.Scene {
   }
 
   redrawOwn() {
-    drawOwnership(this.ownTex.context, this.world, this.g.s.owner, this.g.pf);
+    drawOwnership(this.ownTex.context, this.world, this.g.s.owner, this.g.pf, this.ownK);
+    this.updateCapitalFlags?.();
     this.ownTex.refresh();
     this.ownVer = this.g.ownerVersion;
     this.ownAt = this.time.now;
@@ -297,7 +313,7 @@ export class MapScene extends Phaser.Scene {
     this.guardG.clear();
     const tiles = this.world.tiles;
     this.g.s.armies.forEach((a, k) => {
-      const o = this.armyObjs[k];
+      const o = (this.armyObjs[k] ||= this.makeArmyObj(k));
       if (a.state === 'home') { o.c.setVisible(false); return; }
       const pos = this.g.armyPos(a);
       // Yürürken hafif sallanma ve toz izi
@@ -386,6 +402,38 @@ export class MapScene extends Phaser.Scene {
       this.guardG.fillPoints(hexCorners(t.x, t.y, HEX_SIZE - 1), true);
     }
     for (const [i, o] of this.abandonObjs) if (!liveA.has(i)) { o.destroy(); this.abandonObjs.delete(i); }
+  }
+
+  // ---------- Bayraklar ----------
+  // Her başkentin üstünde, o başkente sahip devletin bayrağı dalgalanır
+  initCapitalFlags() {
+    for (const fid of Object.keys(FACTIONS)) {
+      const img = mapImg(`flags/${fid}`);
+      if (img && !this.textures.exists(`flag_${fid}`)) this.textures.addImage(`flag_${fid}`, img);
+    }
+    this.capFlags = [];
+    for (const [fid, i] of Object.entries(this.world.capitals)) {
+      const t = this.world.tiles[i];
+      const c = this.add.container(t.x + 11, t.y - 8).setDepth(3);
+      const pole = this.add.rectangle(0, -11, 1.6, 24, 0x3b2a1a).setStrokeStyle(0.6, 0xe0b955);
+      const knob = this.add.circle(0, -23, 1.6, 0xe0b955);
+      const flag = this.add.image(0.6, -22.5, `flag_${fid}`).setOrigin(0, 0).setDisplaySize(16, 14.3);
+      c.add([pole, flag, knob]);
+      // Rüzgârda hafif dalgalanma
+      this.tweens.add({ targets: flag, scaleX: flag.scaleX * 0.86, duration: 900 + Math.random() * 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.capFlags.push({ i, c, flag, fid: null });
+    }
+    this.updateCapitalFlags();
+  }
+  updateCapitalFlags() {
+    for (const o of this.capFlags || []) {
+      const f = this.g.s.owner[o.i];
+      if (f === o.fid) continue;
+      o.fid = f;
+      const ok = f && this.textures.exists(`flag_${f}`);
+      o.c.setVisible(!!ok);
+      if (ok) o.flag.setTexture(`flag_${f}`); // bayrakların hepsi aynı boyutta: ölçek ve dalgalanma korunur
+    }
   }
 
   // ---------- Yürüyen ordu görselleri ----------

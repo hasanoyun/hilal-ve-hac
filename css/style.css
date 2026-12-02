@@ -430,15 +430,30 @@ ul.log li.quest { color: #f6df98; }
 .plv > div { flex: 1; }
 .lvbig { display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #6b4fa0, #2a1d3d); border: 2px solid #c084fc; font: 800 22px Cinzel, serif; color: #f3e8ff; }
 .plv .bar i { background: linear-gradient(90deg, #8b5cf6, #c084fc); }
-.track { display: flex; gap: 4px; overflow-x: auto; padding: 10px 2px 6px; scrollbar-width: thin; }
-.tstep { flex: none; display: flex; flex-direction: column; align-items: center; width: 38px; padding: 4px 0; border-radius: 8px; border: 1px solid rgba(255,255,255,0.08); background: rgba(0,0,0,0.25); opacity: 0.55; }
-.tstep span { font-size: 18px; }
-.tstep small { font-size: 10px; color: var(--muted); }
-.tstep.got { opacity: 1; border-color: var(--cc); background: color-mix(in srgb, var(--cc) 18%, transparent); }
-.tstep.next { opacity: 1; box-shadow: 0 0 0 2px var(--cc); }
+/* Zafer Yolu seviye şeridi: sandık görselleri */
+.track { display: flex; gap: 6px; overflow-x: auto; padding: 12px 4px 8px; scrollbar-width: thin; }
+.tstep { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 54px; padding: 6px 0 4px; border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.08); background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--cc) 22%, transparent), rgba(0,0,0,0.3) 70%); }
+.tstep .chest-ico { width: 40px; height: 40px; filter: grayscale(0.35) brightness(0.8); transition: transform .2s; }
+.tstep span { font-size: 22px; }
+.tstep small { font-size: 10.5px; font-weight: 700; color: var(--muted); }
+.tstep.got { border-color: var(--cc); background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--cc) 35%, transparent), rgba(0,0,0,0.25) 75%); }
+.tstep.got .chest-ico { filter: none; opacity: .75; }
+.tstep.got small { color: #fff3d6; }
+.tstep .tchk { position: absolute; top: 3px; right: 4px; font-style: normal; font-size: 10px; font-weight: 800; color: #1d140b; background: var(--cc); border-radius: 50%; width: 14px; height: 14px; display: grid; place-items: center; }
+.tstep.next { border-color: var(--cc); box-shadow: 0 0 0 2px var(--cc), 0 0 14px color-mix(in srgb, var(--cc) 60%, transparent); }
+.tstep.next .chest-ico { filter: none; transform: scale(1.12); animation: tnext 1.6s ease-in-out infinite; }
+@keyframes tnext { 50% { transform: scale(1.2) translateY(-2px); } }
+/* Sandık simgesi (görsel) */
+.chest-ico { width: 1.2em; height: 1.2em; object-fit: contain; vertical-align: -0.25em; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); }
+.chest-ico.inl { width: 1.45em; height: 1.45em; vertical-align: -0.38em; }
+.chest-ico.cic { width: 64px; height: 64px; }
 .chests { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
 .chestcard { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 8px; border-radius: 12px; border: 1px solid var(--cc); background: color-mix(in srgb, var(--cc) 12%, rgba(0,0,0,0.2)); }
 .chestcard .cic { font-size: 30px; }
+.dcell .chest-ico, .gitem .chest-ico { width: 30px; height: 30px; }
+.rw-item .chest-ico { width: 40px; height: 40px; }
+.evtier .chest-ico { width: 22px; height: 22px; }
 .chestcard small { color: var(--muted); }
 .chestcard .btn { margin-top: 4px; width: 100%; }
 .gembox { padding: 8px 12px; border-radius: 12px; background: rgba(80,170,255,0.08); border: 1px solid rgba(120,200,255,0.35); }
@@ -984,3 +999,36 @@ img.ico-art { object-fit: contain; filter: drop-shadow(0 1px 1.2px rgba(0,0,0,.5
 #tut.mini p, #tut.mini .tut-act { display: none; }
 .tut-hi { position: relative; z-index: 3; animation: tutpulse 1.1s ease-in-out infinite !important; outline: 3px solid #ffd54a !important; outline-offset: 2px; border-radius: 8px; }
 @keyframes tutpulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,213,74,.85); } 50% { box-shadow: 0 0 0 9px rgba(255,213,74,0); } }
+
+/* ---------- Devlet bayrakları ---------- */
+img.flag { width: 20px; height: auto; vertical-align: -4px; margin-right: 4px; flex: none; filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); }
+img.flag.fl-chip { width: 16px; margin-right: 3px; vertical-align: -3px; }
+img.flag.fl-badge { width: 24px; margin-right: 2px; }
+img.flag.fl-mid { width: 26px; }
+img.flag.fl-big { width: 48px; margin-right: 8px; }
+.ftop img.flag { width: 24px; }
+
+/* Özellik puanları ve Harp Akademisi */
+.cpfree { margin-top: 6px; padding: 5px 8px; border-radius: 8px; background: rgba(255,255,255,0.04); font-size: 12px; }
+.cpfree.on { background: rgba(242,201,76,0.12); border: 1px solid rgba(242,201,76,0.4); }
+.cpfree b { color: var(--gold-2); }
+.cstats .cpadd { font-style: normal; font-size: 9.5px; color: var(--gold-2); }
+.cstats .cpbtns { display: flex; gap: 3px; margin-top: 3px; }
+.cstats .cpbtns .btn { padding: 2px 7px; min-height: 0; }
+.acad { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.anode { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 10px; background: rgba(0,0,0,0.25); border: 1px solid rgba(255,255,255,0.08); font-size: 12px; }
+.anode.on { border-color: rgba(242,201,76,0.45); }
+.an-head { display: flex; align-items: center; gap: 6px; }
+.an-head b { flex: 1; font-size: 13px; }
+.an-ico { font-size: 18px; }
+.anode .rpips { display: flex; gap: 3px; }
+.anode .rpips i { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,0.15); }
+.anode .rpips i.on { background: var(--gold-2); }
+.anode .btn { align-self: flex-start; }
+.acard.locked { opacity: 0.75; border-style: dashed; display: flex; flex-direction: column; gap: 4px; }
+.acard.kisla { border-color: rgba(242,201,76,0.45); background: linear-gradient(180deg, rgba(242,201,76,0.08), rgba(0,0,0,0.15)); }
+.mhead { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+.mhead small { display: block; }
+.mlist .hslide { margin-bottom: 6px; }
+.mtot { margin: 6px 0 2px; font-size: 13px; }
+.freebox .chest-ico.free { width: 40px; height: 40px; flex: none; }
