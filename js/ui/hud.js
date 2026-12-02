@@ -1164,7 +1164,7 @@ export class HUD {
     const one = (r, n) => {
       const C = CHESTS[r.chest.type];
       return `<div class="chestres" style="--cc:${C.color};animation-delay:${0.12 * n}s">
-        <div class="chhd">${chestIco(t, 'cic')}<b>${esc(C.name)}</b>${r.jackpot ? '<span class="jack">✨ İKRAMİYE ×2</span>' : ''}<small>${esc(r.chest.src)}</small></div>
+        <div class="chhd">${chestIco(r.chest.type, 'cic')}<b>${esc(C.name)}</b>${r.jackpot ? '<span class="jack">✨ İKRAMİYE ×2</span>' : ''}<small>${esc(r.chest.src)}</small></div>
         <div class="rw-res">${Object.entries(r.res).map(([k, v]) => `<div class="rw-item"><span>${ico(k)}</span><b>+${fmt(v)}</b><small>${esc(RES_INFO[k].name)}</small></div>`).join('')}
           ${r.gems ? `<div class="rw-item gem"><span>💎</span><b>+${fmt(r.gems)}</b><small>Elmas</small></div>` : ''}</div>
         ${revealed ? '' : this.itemsHtml(r.items)}
