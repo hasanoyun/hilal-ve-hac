@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><base href="/"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ses efektleri — dinleme</title>
+<style>
+body{margin:0;background:#1f1812;color:#fff3d9;font:15px/1.5 system-ui,sans-serif;padding:24px max(4vw,14px)}
+h1{font-family:Georgia,serif;color:#e8bb65;margin:0 0 4px;font-size:26px}p{color:#d4c5ad;margin:0 0 18px}
+h2{font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:#e8bb65;margin:22px 0 8px}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+button{min-height:52px;border:1px solid #82613a;background:#342b24;color:#fff3d9;border-radius:8px;font:600 14px system-ui;text-align:left;padding:8px 12px;cursor:pointer}
+button small{display:block;font-weight:400;color:#b9aa92;font-size:12px}button:active{background:#165650} #ab button.on{background:#165650;border-color:#e8bb65} button.nopair{opacity:.4}
+</style></head><body>
+<h1>Ses efektleri</h1><p>Her düğme oyundaki bir sesi çalar; ilk dokunuş sesi açar. Telefonda sessiz modu kapatın. Oyunda artık Astra'nın seti var. Üstten bir set seçin (Astra, Claude, Gemini ya da yayındaki eski set), sonra aynı sesi setler arasında karşılaştırın. Eski sette soluk düğmelerin karşılığı yoktu.</p>
+<div id="st" style="margin:0 0 14px;padding:10px 12px;border-radius:8px;background:#342b24;border:1px solid #82613a"></div><div id="ab" style="display:flex;gap:8px;margin:0 0 14px;flex-wrap:wrap"></div><div id="root"></div>
+<script>setTimeout(function(){ if(!document.querySelector("#root button")) document.getElementById("st").textContent = "Düğmeler yüklenemedi. Cmd+Shift+R ile sayfayı yenileyin; olmazsa bu yazıyı Claude'a iletin."; }, 3000);</script>
+<script type="module">
+const v = Date.now(); // tarayıcı önbelleğindeki eski kodu kullanma
+const { sfx, SOUND_NAMES, unlockAudio, audioReady, isMuted, setMuted } = await import('/js/ui/sfx.js?v=' + v);
+const { loadArt } = await import('/js/ui/art.js?v=' + v);
+// Karşılaştırma: dört ses seti
+const SETS = { astra: { name: 'Astra (oyunda)', mod: { sfx, audioReady } } };
+for (const [k, file, name] of [['claude', 'sfx_claude.js', 'Claude'], ['gemini', 'sfx_gemini.js', 'Gemini'], ['eski', 'sfx_eski.js', 'Eski (yayındaki)']]) {
+  try { SETS[k] = { name, mod: await import('/design/gorsel3d/ses/' + file + '?v=' + v) }; } catch { /* henüz yok */ }
+}
+window.__sfx = sfx;
+const OLD_NAMES = ['horn','build','built','drums','clash','win','lose','flag','threat','chest','chestOpen','levelup','coins','click','error'];
+let mode = 'astra';
+const warm = {};
+const INFO = {
+  click:['Tıklama','düğmeler'], tab:['Sekme','sekme değiştirme'], panelOpen:['Pencere açılır','menüler'], panelClose:['Pencere kapanır',''], select:['Altıgen seçimi','harita'], notify:['Bildirim',''], error:['Hata',''],
+  build:['İnşaat','bina yükselt'], heal:['İyileştirme','hastane'], moveReady:['Hareket hakkı','doldur'], reinforce:['Takviye',''], spend:['Harcama','satın al'], speed:['Hız','1× → 2× → 4×'], built:['İnşaat bitti',''], drums:['Eğitim','asker eğit'], horn:['Hücum borusu','ordu gönder'], 
+  clash:['Kılıç çarpışması','savaş'], win:['Zafer',''], lose:['Yenilgi',''], flag:['Bayrak','toprak alındı'], threat:['Saldırı geliyor',''], siege:['Kuşatma','sur yıkılıyor'], holy:['Kutsal şehir',''],
+  coins:['Sikkeler','ödül'], levelup:['Seviye atlama',''], celebrate:['Kutlama',''], reveal1:['Eşya kartı I','sıradan'], reveal2:['Eşya kartı II','nadir'], reveal3:['Eşya kartı III','efsanevi'],
+  chest:['Kilit','sandık'], chestLand:['Sandık düşer',''], chestRise:['Gerilim',''], chestOpen:['Kapak açılır',''], chestBoom:['Patlama',''],
+};
+const GROUP = [['Arayüz',['click','tab','panelOpen','panelClose','select','notify','error','speed']],['Şehir ve ordu',['build','built','drums','heal','horn','moveReady','reinforce']],['Savaş',['clash','win','lose','flag','threat','siege','holy']],['Ödül',['coins','spend','levelup','celebrate','reveal1','reveal2','reveal3']],['Sandık',['chest','chestLand','chestRise','chestOpen','chestBoom']]];
+await loadArt();
+unlockAudio(); for (const k in SETS) if (k !== 'astra') SETS[k].mod.unlockAudio?.();
+const names = SOUND_NAMES(), seen = new Set();
+let html = '';
+for (const [g, list] of GROUP) { const l = list.filter((n) => names.includes(n)); l.forEach((n) => seen.add(n)); if (l.length) html += `<h2>${g}</h2><div class="g">${l.map((n) => `<button data-s="${n}">${INFO[n]?.[0] || n}<small>${INFO[n]?.[1] || n}</small></button>`).join('')}</div>`; }
+const rest = names.filter((n) => !seen.has(n));
+if (rest.length) html += `<h2>Diğer</h2><div class="g">${rest.map((n) => `<button data-s="${n}">${n}</button>`).join('')}</div>`;
+html += `<h2>Sahne</h2><div class="g"><button data-seq="chest3">Efsanevi sandık<small>tam akış</small></button><button data-seq="battle">Savaş sonucu<small>çarpışma + zafer</small></button></div>`;
+document.getElementById('root').innerHTML = html;
+setTimeout(() => paintMode(), 0);
+const SEQ = { chest3: [['chest',0],['chestLand',280],['chestRise',400],['chestOpen',1720],['coins',1720],['chestBoom',1720],['horn',1720]], battle: [['clash',0],['win',450]] };
+let spd = -1;
+const st = document.getElementById('st');
+const paint = (state) => {
+  if (isMuted()) st.innerHTML = '⚠️ Oyunda ses kapalı olduğu için bu sayfa da sessiz. <button id="unmute" style="min-height:36px;margin-left:8px">Sesi aç</button>';
+  else st.textContent = state === 'running' ? '🔊 Ses açık — bir düğmeye dokun.' : 'Bir düğmeye dokununca ses açılır.';
+};
+paint();
+document.getElementById('ab').innerHTML = Object.entries(SETS).map(([k, x]) => `<button data-mode="${k}" style="flex:1;min-width:130px;min-height:46px;text-align:center">${x.name}</button>`).join('');
+function paintMode() {
+  document.querySelectorAll('#ab button').forEach((x) => x.classList.toggle('on', x.dataset.mode === mode));
+  document.querySelectorAll('#root [data-s]').forEach((x) => x.classList.toggle('nopair', mode === 'eski' && !OLD_NAMES.includes(x.dataset.s)));
+}
+document.addEventListener('click', async (e) => { const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'unmute') { setMuted(false); paint(await audioReady()); return; }
+  if (b.dataset.mode) { mode = b.dataset.mode; paintMode(); return; }
+  const state = await audioReady(); paint(state);
+  const M = SETS[mode].mod;
+  if (M.audioReady) await M.audioReady();
+  const run = () => { if (b.dataset.s) M.sfx(b.dataset.s, 0, b.dataset.s === 'speed' ? (spd = (spd + 1) % 4) : undefined); else for (const [n, ms] of SEQ[b.dataset.seq]) setTimeout(() => M.sfx(n), ms); };
+  if (!warm[mode] && !M.audioReady) { warm[mode] = 1; setTimeout(run, 150); } else run();
+});
+</script></body></html>

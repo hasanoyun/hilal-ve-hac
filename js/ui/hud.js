@@ -8,12 +8,14 @@ import { TERRAIN, RES, RES_INFO, DEPOSITS } from '../data/terrain.js';
 import { AP_MAX } from '../data/commanders.js';
 import { COMMANDERS, TIERS, MAX_ACTIVE, SIDES, CORE, CORE2, CORE_ORDER, ROLES, CMD_MAX_LEVEL, coreStats, xpToNext, ITEMS_PER_RESPECT, MAX_RESPECT, RESPECT_NAMES } from '../data/commanders.js';
 import { VICTORY_CITIES } from '../game/game.js';
+import { HOLY_HOLD, HOLY_NEED, HOLY_REGIONS, HOLY_REGION_ORDER } from '../data/holy.js';
 import { relationLabel, STATUS_INFO } from '../data/diplomacy.js';
 import { askConfirm } from './confirm.js';
-import { ico, eliteIco } from './icons.js';
+import { ico, eliteIco, deEmoji } from './icons.js';
 import { art, artSrc, cmdKey, itemKey, unitKey, chestKey, flagIco, chestIco } from './art.js';
 // Sandık görsellerinde kapağın bittiği yükseklik (%): görsel buradan ikiye bölünür, kapak ayrı açılır
-const CHEST_SEAM = { tahta: 42, gumus: 44, altin: 44, efsanevi: 45 };
+// Kapalı sandık görselinde kapak çizgisinin yüksekliği (%): ışık buradan sızar
+const CHEST_SEAM = { tahta: 60, gumus: 60, altin: 64, efsanevi: 57 };
 import { Minimap } from './minimap.js';
 import { sfx, unlockAudio, isMuted, setMuted } from './sfx.js';
 import { HudMeta, META_ACTS } from './hudmeta.js';
@@ -35,11 +37,12 @@ import { SEASON_LEN, PASS_MAX, passReq, chestForLevel, seasonGoals, seasonName, 
 // Sekme grupları: bir sekmenin altında birden çok pencere
 const TAB_GROUPS = {
   sehir: [['city', 'Binalar', 'saray'], ['armies', 'Ordular', 'piyade'], ['hospital', 'Hastane', 'hastane']],
-  krallik: [['diplomacy', 'Diplomasi', 'scroll'], ['ranking', 'Sıralama', 'crown']],
+  krallik: [['zafer', 'Zafer', 'crown'], ['muhur', 'Mühür', 'medal'], ['diplomacy', 'Diplomasi', 'scroll'], ['ranking', 'Sıralama', 'crown']],
 };
-const GROUP_OF = { city: 'sehir', armies: 'sehir', hospital: 'sehir', diplomacy: 'krallik', ranking: 'krallik' };
+const GROUP_OF = { city: 'sehir', armies: 'sehir', hospital: 'sehir', zafer: 'krallik', muhur: 'krallik', diplomacy: 'krallik', ranking: 'krallik' };
 import { DEP_K } from '../data/levels.js';
-import { GEAR_SLOTS, GEAR_SLOT_ORDER, GEAR_TIERS, GEAR_SELL, GEAR_BY_ID, GEAR_DROP, gearLines } from '../data/gear.js';
+import { NUFUZ_PER_HOUR, SEAL_MAX, SEAL_CAP_PER_LV, sealCost, SEAL_SKILLS, SEAL_ORDER } from '../data/seal.js';
+import { GEAR_SLOTS, GEAR_SLOT_ORDER, GEAR_TIERS, GEAR_SELL, GEAR_BY_ID, GEAR_DROP, gearLines, gearUpCost, GEAR_MAX_LV } from '../data/gear.js';
 import { ACADEMY, ACAD_ORDER, ACAD_MAX, acadCost, acadSaray, PLAYER_CORE, CORE_PTS_PER_LV, TALENT_STAT, TALENT_CHANCE, GUARD, GUARD_MAX } from '../data/academy.js';
 import { BRANCHES, COMMANDER_BRANCHES, SIGNATURE, signatureBranch, subReq, BIOS, MAX_RANK, talentNodes, talentPoints, respecCost, tierK } from '../data/talents.js';
 
@@ -57,7 +60,7 @@ const fmtTime = (s) => {
   return `${Math.floor(s / 60)} dk ${s % 60} sn`;
 };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const SPEEDS = [1, 2, 4, 8];
+const SPEEDS = [1, 2, 4, 8, 16, 32];
 
 export class HUD {
   constructor(game, scene) {
@@ -73,18 +76,19 @@ export class HUD {
     const f = FACTIONS[game.pf];
     $('#faction-badge').innerHTML = `${flagIco(game.pf, 'fl-badge')}<b>${esc(f.short)}</b>`;
     $('#faction-badge').onclick = () => this.open('faction');
-    $('#resources').innerHTML = RES.map((k) => `<div class="res" title="${RES_INFO[k].name}"><span>${ico(k)}</span><b data-r="${k}">0</b><small data-rr="${k}"></small></div>`).join('');
+    $('#resources').innerHTML = RES.map((k) => `<div class="res" title="${RES_INFO[k].name}"><span>${ico(k)}</span><b data-r="${k}">0</b><small data-rr="${k}"></small><i class="capbar"><i data-cb="${k}"></i></i></div>`).join('');
 
     $('#log-btn').onclick = () => this.open('log');
     // Ses: ilk dokunuşta açılır; düğme sesi kapatır/açar
     unlockAudio();
     const sb = $('#sound-btn');
-    const paintSb = () => { sb.textContent = isMuted() ? '🔇' : '🔊'; sb.classList.toggle('neutral', isMuted()); };
+    const paintSb = () => { sb.innerHTML = ico(isMuted() ? 'mute' : 'sound'); sb.classList.toggle('neutral', isMuted()); };
+    $('#log-btn').innerHTML = ico('scroll');
     paintSb();
     sb.onclick = () => { setMuted(!isMuted()); paintSb(); sfx('click'); };
     $('#gem-btn').innerHTML = `${ico('gem')} <b id="gems">0</b>`;
-    $('#gem-btn').onclick = () => { sfx('click'); this.open('store'); };
-    $('#meta-chips').addEventListener('click', (e) => { const b = e.target.closest('[data-mopen]'); if (b) { sfx('click'); this.open(b.dataset.mopen); } });
+    $('#gem-btn').onclick = () => { this.open('store'); };
+    $('#meta-chips').addEventListener('click', (e) => { const b = e.target.closest('[data-mopen]'); if (b) { this.open(b.dataset.mopen); } });
     this.healSel = {};
     this.healArmy = -1; // iyileşenler Kışla'ya
     this.trainSel = {};
@@ -107,6 +111,7 @@ export class HUD {
     $('#speed-btn').onclick = () => {
       const s = this.g.s;
       s.speed = SPEEDS[(SPEEDS.indexOf(s.speed) + 1) % SPEEDS.length];
+      sfx('speed', 0, SPEEDS.indexOf(s.speed));
       this.refreshTop();
     };
     // Alt menü simgeleri (emoji yerine oyuna özel SVG)
@@ -114,7 +119,6 @@ export class HUD {
     document.querySelectorAll('#bottombar [data-nav]').forEach((b) => { const sp = b.querySelector('span'); if (sp && NAV_ICO[b.dataset.nav]) sp.innerHTML = ico(NAV_ICO[b.dataset.nav]); });
     document.querySelectorAll('#bottombar [data-nav]').forEach((b) => {
       b.onclick = () => {
-        sfx('click');
         const n = b.dataset.nav;
         if (TAB_GROUPS[n]) { this.open(this.lastTab[n] || TAB_GROUPS[n][0][0]); return; }
         this.open(n);
@@ -134,11 +138,13 @@ export class HUD {
     window.addEventListener('pointercancel', release, true);
 
     game.on('built', () => { if (!game.catching) sfx('built'); });
+    game.on('holy', () => { if (!game.catching) sfx('holy'); });
     game.on('owner', (i, old, f) => { if (f === game.pf && old !== f) sfx('flag', 0.5); });
     game.on('battle', (r) => {
       if (game.catching) return;
       sfx('clash');
       sfx(r.win ? 'win' : 'lose', 0.45);
+      if (r.sieged) sfx('siege', 1.6);
       const txt = r.defense
         ? (r.win ? `🛡️ ${r.target} savunuldu!` : `🩸 ${r.target} düştü`)
         : `${r.win ? '⚔️ ' : '🩸 '}${r.win ? (r.captured ? `${r.target} ele geçirildi!` : `${r.target}: zafer`) : `${r.target} önünde yenilgi`}`;
@@ -251,6 +257,7 @@ export class HUD {
 
   // ---------- Seçim ----------
   selectTile(i) {
+    if (i >= 0 && i !== this.sel) sfx('select'); // aynı altıgene tekrar dokununca sessiz
     this.sel = i;
     const p = $('#tile-panel');
     if (i < 0) { p.classList.add('hidden'); return; }
@@ -263,20 +270,25 @@ export class HUD {
     if (name !== this.modal) $('#modal-body').scrollTop = 0; // yeni pencere en üstten açılır
     this.modal = name;
     this.modalArg = arg;
+    $('#modal').dataset.view = name;
     this.last.modal = '';
+    // Pencere ilk açılışta parşömen sesi, aynı grup içinde geçişte sekme sesi
+    sfx($('#modal').classList.contains('hidden') ? 'panelOpen' : 'tab');
     $('#modal').classList.remove('hidden');
     this.refreshModal();
   }
   close() {
+    if (this.modal) sfx('panelClose');
     this.modal = null;
     $('#modal').classList.add('hidden');
   }
 
   toast(text, kind = 'info', onClick = null, ms = 4200) {
+    if (kind === 'quest' || kind === 'big' || kind === 'chest' || kind === 'cmd') sfx('notify', 0.05);
     const box = $('#toasts');
     const el = document.createElement('div');
     el.className = `toast ${kind}`;
-    el.textContent = text;
+    el.innerHTML = deEmoji(esc(String(text)));
     if (onClick) { el.onclick = () => { onClick(); el.remove(); }; el.classList.add('clickable'); }
     box.prepend(el);
     while (box.children.length > 4) box.lastChild.remove();
@@ -318,8 +330,17 @@ export class HUD {
       err = g.unequip(b.dataset.c, b.dataset.s);
     } else if (act === 'gearsell') {
       const inst = g.gearState().inv.find((x) => x.u === +b.dataset.u), d = inst && GEAR_BY_ID[inst.id];
-      if (d && !(await askConfirm(`${d.name} eritilsin mi? Karşılığında 🪙${GEAR_SELL[d.tier]} altın alırsın.`, { ok: 'Erit', danger: true }))) return;
+      if (d && !(await askConfirm(`${d.name}${inst.lv ? ` +${inst.lv}` : ''} eritilsin mi? Karşılığında 🪙${g.gearSellValue(inst)} altın alırsın.`, { ok: 'Erit', danger: true }))) return;
       err = g.sellGear(+b.dataset.u);
+    } else if (act === 'gearup') {
+      err = g.gearUp(+b.dataset.u);
+      if (!err) { const inst = g.gearState().inv.find((x) => x.u === +b.dataset.u); sfx('levelup'); this.toast(`⚒️ ${GEAR_BY_ID[inst.id].name} +${inst.lv}`, 'cmd'); }
+    } else if (act === 'sealup') {
+      err = g.sealUp();
+      if (!err) sfx('levelup');
+    } else if (act === 'sealskill') {
+      err = g.sealSkill(b.dataset.k);
+      if (!err) sfx('levelup');
     } else if (act === 'mquick') {
       const aid = +b.dataset.a;
       this.musterSel[aid] = b.dataset.q === 'fill' ? this.musterFill(aid) : b.dataset.q === 'none' ? {} : this.musterBase(aid);
@@ -419,8 +440,8 @@ export class HUD {
         if (b.closest('#modal')) this.close();
         this.scene.select(-1);
       }
-      const snd = { gchest: 'coins', buyres: 'coins', builder: 'build', shield: 'flag', apfill: 'horn', medal: 'coins', send: 'horn', guard: 'horn', trainx: 'drums', train: 'drums', upgrade: 'build', claim: 'coins', heal: 'drums', healall: 'drums', reinforce: 'horn' }[act];
-      sfx(snd || 'click');
+      const snd = { gchest: 'spend', buyres: 'spend', builder: 'build', shield: 'flag', apfill: 'moveReady', medal: 'coins', send: 'horn', guard: 'horn', trainx: 'drums', train: 'drums', upgrade: 'build', claim: 'coins', heal: 'heal', healall: 'heal', reinforce: 'reinforce', open: null, gocap: null, goto: null }[act];
+      if (snd !== null) sfx(snd || 'click'); // pencere açan düğmeler kendi sesini çalar
     }
     this.last.tile = '';
     this.last.modal = '';
@@ -448,9 +469,12 @@ export class HUD {
       const rr = document.querySelector(`[data-rr="${k}"]`);
       rr.textContent = full && r[k] > 0 ? '📦 dolu' : `${r[k] >= 0 ? '+' : ''}${fmt(r[k])}/dk`;
       rr.classList.toggle('neg', r[k] < 0 || (full && r[k] > 0));
+      const cb = document.querySelector(`[data-cb="${k}"]`);
+      if (cb) cb.style.width = `${Math.min(100, (100 * g.s.res[k]) / cap)}%`;
+      box.title += ` · ${r[k] >= 0 ? '+' : ''}${fmt(r[k])}/dk`;
     }
     const c = g.count[g.pf];
-    $('#territory').innerHTML = `🗺️ <b>${c.tiles}</b>/${g.cap()} &nbsp; 🏰 <b>${c.cities}</b>/${VICTORY_CITIES}`;
+    $('#territory').innerHTML = `${ico('banner')}<b>${c.tiles}</b>/${g.cap()} &nbsp; ${ico('sur')}<b>${c.cities}</b>/${VICTORY_CITIES}`;
     $('#speed-btn').textContent = `${g.s.speed}×`;
     const ntal = g.unspentTalents(), cb = $('#cmd-badge');
     cb.classList.toggle('hidden', !ntal);
@@ -474,7 +498,7 @@ export class HUD {
 
   apply(root, html, sig, key) {
     if (this.last[key] !== sig && !this.pressed) {
-      root.innerHTML = html;
+      root.innerHTML = deEmoji(html);
       this.last[key] = sig;
     }
   }
@@ -484,7 +508,7 @@ export class HUD {
       if (v === undefined) continue;
       if (el.hasAttribute('data-bar')) el.style.width = v;
       else if (el.hasAttribute('data-left')) el.style.left = v;
-      else if (el.textContent !== v) el.textContent = v;
+      else if (el._v !== v) { el._v = v; const h = deEmoji(esc(String(v))); if (h === esc(String(v))) el.textContent = v; else el.innerHTML = h; }
     }
   }
 
@@ -521,7 +545,7 @@ export class HUD {
     return `<div class="units">${UNIT_ORDER.map((t) => {
       const uq = fid && FACTIONS[fid]?.unique.type === t;
       const ex = extra && extra[t] ? `<small class="wounded">+${extra[t]}</small>` : '';
-      return `<span class="u ${uq || t === 'ozel' ? 'uq' : ''}" title="${esc(this.g.unitName(t, fid || this.g.pf))}">${unitIcon(t, fid || this.g.pf)}<b>${fmt(u[t] || 0)}</b>${ex}</span>`;
+      return `<span class="u ${uq || t === 'ozel' ? 'uq' : ''} ${u[t] ? '' : 'zero'}" title="${esc(this.g.unitName(t, fid || this.g.pf))}">${unitIcon(t, fid || this.g.pf)}<b>${fmt(u[t] || 0)}</b>${ex}</span>`;
     }).join('')}</div>`;
   }
   ownerChip(o, t) {
@@ -546,6 +570,8 @@ export class HUD {
     const title = t.city ? t.city.name : terr.name;
     const sub = `${t.city?.modern ? `<i class="modern">bugünkü adı ${esc(t.city.modern)}</i> · ` : ''}${t.city ? (t.capitalOf ? 'Başkent · ' : 'Şehir · ') + terr.name : 'Bölge'} · <b class="tlv">Sv. ${t.level}</b>${t.river ? ' · Nehir' : ''} &nbsp; ${this.ownerChip(o, t)}`;
     let body = `<div class="row"><span class="lbl">Verim</span>${yHtml}</div>`;
+    const holy = g.holyTiles().find((h) => h.i === i);
+    if (holy) body += `<div class="holyrow">${holy.icon} <b>Kutsal şehir</b> — ${esc(holy.why)}. <span class="muted">${HOLY_REGIONS[holy.region].icon} ${HOLY_REGIONS[holy.region].name} bölgesi · ${HOLY_NEED} kutsal şehir (her bölgeden en az 1) tut: Kutsal Zafer.</span></div>`;
     // İmza yalnızca bu paneli etkileyen durumlardan oluşur; aksi halde panel sık yeniden çizilip tıklamalar kaybolur.
     let sig = [i, o, o && o !== g.pf ? g.status(o) + (g.truceLeft(o) > 0) : ''];
     const dyn = {};
@@ -593,7 +619,8 @@ export class HUD {
       if (d.bonus !== 1) mods.push(`⛰️ Arazi ×${d.bonus.toFixed(2)}`);
       if (g.s.gar[i] && g.s.gar[i].until > g.s.t) { mods.push(`⏳ Yaralı garnizon (<span data-k="gar"></span>)`); dyn.gar = fmtTime((g.s.gar[i].until - g.s.t) / g.s.speed); }
       if (mods.length) body += `<div class="row"><span class="lbl"></span><span class="muted">${mods.join(' · ')}</span></div>`;
-      if (d.wall > 1.5) body += `<p class="hint">Surları yıkmak için ordunda ⚙️ Mancınık bulundur.</p>`;
+      body += this.siegeHtml(i, sig, dyn);
+      if (d.wall > 1.5 && !g.siegeAt(i)) body += `<p class="hint">${g.siegeMax(i) ? `🧱 Surlu şehir: savunucuları yenince kuşatma başlar (sur ${fmt(g.siegeMax(i))}). ` : ''}Surlar için ordunda ⚙️ Mancınık bulundur.</p>`;
       const err = g.attackCheck(i);
       sig.push(err, def);
       if (err) {
@@ -631,6 +658,27 @@ export class HUD {
       }
     }
     return { sig: sig.join('|'), html: head(title, sub) + body, dyn };
+  }
+
+  // Kuşatma durumu: sur canı, saniyelik hasar, kalan süre
+  siegeHtml(i, sig, dyn) {
+    const g = this.g, S = g.siegeAt(i);
+    sig.push(!!S);
+    if (!S) return '';
+    const rate = g.siegeRate(i), hs = g.besiegers(i);
+    sig.push(hs.map((a) => a.id).join());
+    dyn.sgh = `${fmt(Math.max(0, Math.ceil(S.hp)))} / ${fmt(S.max)}`;
+    dyn.sgb = `${(100 * Math.max(0, S.hp) / S.max).toFixed(1)}%`;
+    dyn.sgt = fmtTime(Math.max(0, S.until - g.s.t) / g.s.speed);
+    dyn.sgr = rate > 0 ? `💥 ${fmt(Math.round(rate * 10) / 10)}/sn · yıkılmaya ~${fmtTime(Math.max(0, S.hp) / rate / g.s.speed)}` : '🔧 Ordu yok — surlar onarılıyor';
+    const late = rate > 0 && S.hp / rate > S.until - g.s.t;
+    sig.push(late);
+    return `<div class="siegebox"><div class="qtitle">🧱 Kuşatma · kalan süre <span data-k="sgt"></span></div>
+      <div class="bar wall"><i data-k="sgb" data-bar></i></div>
+      <div class="row"><span class="lbl">Sur</span><span data-k="sgh"></span></div>
+      <div class="muted" data-k="sgr"></div>
+      ${hs.length ? `<div class="muted">Kuşatanlar: ${hs.map((a) => `<b>${esc(a.name)}</b>`).join(', ')}</div>` : ''}
+      ${late ? `<p class="warn">Bu hızla süre yetmez — başka ordu gönder ya da ⚙️ Mancınık ekle.</p>` : ''}</div>`;
   }
 
   // Bir altıgene yürüyen yapay zekâ orduları (komutan, asker, varışa kalan süre)
@@ -717,15 +765,15 @@ export class HUD {
   view_city() {
     const g = this.g, s = g.s, r = g.rates();
     const dyn = {};
-    let html = `<div class="rates">${RES.map((k) => `<div><span>${ico(k)}</span><b>${fmt(r[k])}</b><small>/dk</small></div>`).join('')}</div>`;
-    // Depo sınırı
+    let html = '';
     const cap = g.storageCap(), next = storageCap((s.bld.depo || 0) + 1);
-    html += `<div class="storage">📦 <b>Depo sınırı: ${fmt(cap)}</b> (her kaynak için)${s.bld.depo < MAX_LEVEL ? ` · Sv. ${s.bld.depo + 1}: ${fmt(next)}` : ''}
-      <div class="sfill">${RES.map((k) => { dyn['sf' + k] = `${Math.min(100, (100 * s.res[k]) / cap)}%`; return `<div class="sf ${s.res[k] >= cap ? 'full' : ''}"><span>${ico(k)}</span><div class="bar"><i data-k="sf${k}" data-bar></i></div></div>`; }).join('')}</div></div>`;
+    // Üretim ve depo tek şeritte: her kaynakta dakikalık üretim ve doluluk çubuğu
+    const prod = `<div class="prodstrip"><div class="pshead"><span>Üretim</span><span>Depo <b>${fmt(cap)}</b>${s.bld.depo < MAX_LEVEL ? ` · Sv. ${s.bld.depo + 1}: ${fmt(next)}` : ''}</span></div>
+      <div class="psrow">${RES.map((k) => { dyn['sf' + k] = `${Math.min(100, (100 * s.res[k]) / cap)}%`; return `<div class="ps ${s.res[k] >= cap ? 'full' : ''}" title="${RES_INFO[k].name}"><span>${ico(k)}</span><b>${r[k] >= 0 ? '+' : ''}${fmt(r[k])}<small>/dk</small></b><div class="bar"><i data-k="sf${k}" data-bar></i></div></div>`; }).join('')}</div></div>`;
     // İnşaat yuvaları
     const slots = g.buildSlots();
     if (g.builderLeft() > 0) dyn.bkl = fmtTime(g.builderLeft());
-    html += `<div class="queue"><div class="qtitle">🔨 İnşaat yuvaları ${s.builds.length}/${slots}${slots > MAX_BUILDS ? ' · 🔨 Usta Kalfa <span data-k="bkl"></span>' : ''}</div>`;
+    html += `<div class="queue"><div class="qtitle">${ico('atolye')} İnşaat yuvaları ${s.builds.length}/${slots}${slots > MAX_BUILDS ? ' · 🔨 Usta Kalfa <span data-k="bkl"></span>' : ''}</div>`;
     for (let k = 0; k < slots; k++) {
       const q = s.builds[k];
       if (!q) { html += `<div class="slot empty">Boş yuva — aşağıdan bir bina yükselt</div>`; continue; }
@@ -737,7 +785,7 @@ export class HUD {
         <button class="btn tiny gembtn" data-act="speedb" data-k="${k}" data-k2="bg${k}"><span data-k="bg${k}"></span></button></div><div class="bar"><i data-k="bb${k}" data-bar></i></div></div>`;
     }
     if (slots === MAX_BUILDS) html += `<div class="slot empty lockslot">🔒 3. yuva — Usta Kalfa (48 saat) <button class="btn tiny gembtn" data-act="builder">💎 200</button></div>`;
-    html += `</div>`;
+    html += `</div>` + prod;
     const sig = [s.builds.map((q) => q.b + q.to).join(), RES.map((k) => s.res[k] >= cap).join(), slots];
     html += `<div class="blist">`;
     // Kilitli binalar en altta, açılacakları Saray seviyesine göre sıralı
@@ -924,6 +972,32 @@ export class HUD {
     return { title: field ? `${a.name} · Kışla'dan takviye` : `${a.name} · Asker ata`, sig: sig.join('|'), html };
   }
 
+  // Hükümdarlık Mührü: topraklardan gelen Nüfuz ile yükselir; toprak sınırını artırır ve yetenek açar
+  view_muhur() {
+    const g = this.g, S = g.seal(), rate = g.nufuzRate(), dyn = {};
+    const need = S.lv < SEAL_MAX ? sealCost(S.lv) : 0;
+    dyn.nuf = fmt(Math.floor(S.nufuz));
+    dyn.nufbar = need ? `${Math.min(100, (100 * S.nufuz) / need)}%` : '100%';
+    const sig = [S.lv, Object.keys(S.skills).join(), rate, g.cap(), Math.floor(S.nufuz / 25), g.count[g.pf].tiles];
+    const used = g.count[g.pf].tiles, cap = g.cap();
+    let html = `<div class="sealhead"><div class="sealbadge">🔏<b>${S.lv}</b></div><div>
+      <b>Hükümdarlık Mührü · Sv. ${S.lv}/${SEAL_MAX}</b>
+      <div class="muted">Nüfuz: <b data-k="nuf"></b>${need ? ` / ${fmt(need)}` : ''} · saatte +${fmt(rate)} (yalnızca topraklarından)</div>
+      <div class="bar"><i data-k="nufbar" data-bar></i></div>
+      <div class="muted">🗺️ Toprak: <b>${used} / ${cap}</b> · Mühür bu sınıra +${g.sealCapBonus()} katıyor</div></div></div>
+      <div class="actions">${S.lv < SEAL_MAX ? `<button class="btn primary" data-act="sealup" ${g.sealUpCheck() ? 'disabled' : ''} title="${esc(g.sealUpCheck() || '')}">⬆ Mührü yükselt (🔏 ${fmt(need)} Nüfuz) · toprak sınırı +${SEAL_CAP_PER_LV}</button>` : '<span class="pos">✓ Azami seviye</span>'}</div>
+      <p class="hint">Tuttuğun her altıgen saatte Nüfuz üretir: Sv. 1 → 1, Sv. 3 → 2, Sv. 5 → 3, Sv. 15 → 6, Sv. 25 → 10, Sv. 50 → 18, şehir (200) → 40, başkent (300) → 60. Yüksek seviyeli topraklar zor alınır ama Mührü hızlı büyütür. Toprak sınırı dolduysa verimsiz altıgenleri terk edip yer açabilirsin.</p>
+      <h4 class="sec">Mühür yetenekleri</h4><div class="acad">`;
+    for (const k of SEAL_ORDER) {
+      const K = SEAL_SKILLS[k], on = S.skills[k], e = g.sealSkillCheck(k);
+      html += `<div class="anode ${on ? 'on' : ''}"><div class="an-head"><span class="an-ico">${K.icon}</span><b>${esc(K.name)}</b>${on ? '<span class="pos">✓</span>' : `<small class="muted">Sv. ${K.lv}</small>`}</div>
+        <div class="tn-desc">${esc(K.desc)}</div>
+        ${on ? '' : `<button class="btn tiny ${e ? '' : 'primary'}" data-act="sealskill" data-k="${k}" ${e ? 'disabled' : ''} title="${esc(e || '')}">🔓 Aç · 🔏 ${fmt(K.cost)}${e && S.lv < K.lv ? ` · Mühür Sv. ${K.lv}` : ''}</button>`}</div>`;
+    }
+    html += '</div>';
+    return { title: '🔏 Hükümdarlık Mührü', sig: sig.join('|'), html, dyn };
+  }
+
   view_ranking() {
     const g = this.g;
     const rows = g.ranking();
@@ -1017,7 +1091,7 @@ export class HUD {
     const bar = !owned ? '<span class="muted">Açılınca Sv. 1\'den başlar</span>'
       : lv >= CMD_MAX_LEVEL ? '<span class="pos">Azami seviye</span>'
       : `<div class="xpbar"><div class="bar"><i style="width:${(100 * xp) / need}%"></i></div><small>${fmt(xp)} / ${fmt(need)} TP</small></div>`;
-    return `<div class="core"><div class="lvrow"><b>Sv. ${lv}</b><span class="muted">/ ${CMD_MAX_LEVEL} · ${ROLES[d.role || 'denge'].name}</span>${bar}</div>
+    return `<div class="core"><div class="lvrow"><b>Sv. ${lv}</b><span class="muted">/ ${CMD_MAX_LEVEL} · ${ROLES[d.role || 'denge'].name}</span>${bar}</div><div class="muted rolebonus">🎯 Uzmanlık — ${ROLES[d.role || 'denge'].name}: ${esc(ROLES[d.role || 'denge'].desc || '')}</div>
       ${owned ? `<div class="cpfree ${cfree > 0 ? 'on' : ''}">💪 Özellik puanı: <b>${cfree}</b> <span class="muted">· her seviyede +${CORE_PTS_PER_LV}; istediğin özelliğe ver${g.acadRank('harp') ? ` · 🎓 Harp Okulu +%${8 * g.acadRank('harp')}` : ''}</span></div>` : ''}
       <div class="cstats">${CORE_ORDER.map((k) => `<span title="${esc(this.core2Text(k, c[k], owned))}">${CORE[k].icon} ${CORE[k].name} <b>${c[k]}</b>${cp[k] ? `<em class="cpadd">+${cp[k]} puan</em>` : ''}<small>${this.core2Text(k, c[k], owned)}</small>${owned && cfree > 0 ? `<span class="cpbtns"><button class="btn tiny primary" data-act="corept" data-c="${id}" data-k="${k}" data-n="1">+1</button>${cfree >= 5 ? `<button class="btn tiny" data-act="corept" data-c="${id}" data-k="${k}" data-n="5">+5</button>` : ''}</span>` : ''}</span>`).join('')}</div></div>`;
   }
@@ -1082,6 +1156,7 @@ export class HUD {
       const x = items[k], d = g.cmdDef(x.id), T = TIERS[d.tier];
       const tag = x.unlocked ? 'YENİ KOMUTAN!' : x.respectUp ? `${RESPECT_NAMES[x.respectUp]}!` : x.xp ? `+${fmt(x.xp)} tecrübe` : '';
       el.className = `reveal t${d.tier}`;
+      sfx(`reveal${Math.min(3, Math.max(1, d.tier))}`);
       el.style.setProperty('--tc', T.color);
       el.innerHTML = `<div class="rv-stage">
         <div class="rv-title">🎖️ Komutan eşyası</div>
@@ -1124,36 +1199,118 @@ export class HUD {
     this.chestIntro(best, list.length, list.some((r) => r.jackpot), go, this.chestQuality(list), list.some((r) => r.pity));
   }
 
-  // Sandık görseli varsa kapak ve gövde iki ayrı katman (aynı görsel, kapak çizgisinden kırpılmış);
-  // yoksa kapağı zaten ayrı çizilen SVG sandık
+  // Sandık: kapalı ve açık görsel üst üste (aynı kadraj); görsel yoksa SVG sandık
   chestBox(type, C) {
-    const src = artSrc(chestKey(type));
+    const src = artSrc(chestKey(type)), open = artSrc(`chests/${type}_acik`);
     if (!src) return chestSvg(C.color);
-    return `<div class="cf-split" style="--seam:${CHEST_SEAM[type] || 44}%"><img class="cf-base" src="${src}" alt=""><div class="cf-inner"></div><img class="cf-lidimg" src="${src}" alt=""></div>`;
+    return `<div class="cf-chest" style="--seam:${CHEST_SEAM[type] || 60}%"><img class="cf-closed" src="${src}" alt="">${open ? `<img class="cf-open" src="${open}" alt="">` : ''}<i class="cf-leak"></i></div>`;
   }
 
-  // q: açılış kalitesi (1 sıradan, 2 değerli, 3 efsanevi) — sandık daha uzun sallanır, ışık rengi değişir
+  // Sandık açılışı — üç kademe (1 sıradan, 2 değerli, 3 efsanevi):
+  // düşüş ve ezilme → titreme, kilitten ışık sızması → kısa donma → kapalıdan açığa geçiş, flaş, şok halkası,
+  // sikke ve kıvılcım saçılması, kamera sarsıntısı → ışık sütunu. Dokunuş gerilimi atlayıp doğrudan açılışa geçer.
   chestIntro(type, n, jackpot, done, q = 1, pity = false) {
     const C = CHESTS[type] || CHESTS.tahta;
+    const T = [null, { land: 220, open: 690, end: 1500, shake: 1.5, coins: 7, sparks: 8, zoom: 1.02, lift: 8 },
+      { land: 240, open: 1210, end: 2300, shake: 3, coins: 12, sparks: 12, zoom: 1.07, lift: 14 },
+      { land: 280, open: 1720, end: 3100, shake: 4, coins: 18, sparks: 16, zoom: 1.14, lift: 24 }][q];
     const el = document.createElement('div');
     el.className = `chestfx ct-${type} q${q}`;
     el.style.setProperty('--cc', C.color);
-    el.innerHTML = `<div class="cf-rays"></div><div class="cf-box">${this.chestBox(type, C)}</div><div class="cf-flash"></div>
-      <div class="cf-name">${esc(C.name)}${n > 1 ? ` <small>+${n - 1} sandık</small>` : ''}${jackpot ? '<div class="cf-jack">✨ İkramiye!</div>' : ''}</div>${q === 3 ? `<div class="cf-legend">${pity ? '🌟 Efsane garantisi!' : '✦ EFSANEVİ ✦'}</div>` : ''}<div class="cf-hint">Geçmek için dokun</div>`;
-    let ended = false;
-    const end = () => { if (ended) return; ended = true; el.remove(); done(); };
-    el.addEventListener('click', (e) => { e.stopPropagation(); end(); });
+    const coins = Array.from({ length: T.coins }, () => '<i class="cf-coin"></i>').join('');
+    const sparks = Array.from({ length: T.sparks }, () => '<i class="cf-spark"></i>').join('');
+    el.innerHTML = `<div class="cf-vig"></div><div class="cf-title">${esc(C.name)}${n > 1 ? ` <small>+${n - 1} sandık</small>` : ''}</div>
+      <div class="cf-stage"><div class="cf-halo"></div><div class="cf-beam"></div><div class="cf-ring"></div><div class="cf-ring r2"></div>
+        <div class="cf-drop">${this.chestBox(type, C)}</div><div class="cf-dust"><i></i><i></i><i></i><i></i></div><div class="cf-fx">${coins}${sparks}</div></div>
+      <div class="cf-flash"></div>
+      <div class="cf-after">${jackpot ? '<div class="cf-jack">İkramiye!</div>' : ''}${q === 3 ? `<div class="cf-legend">${pity ? 'Efsane garantisi!' : 'EFSANEVİ'}</div>` : ''}</div>
+      <div class="cf-hint">Dokun</div>`;
     document.body.appendChild(el);
+    const $q = (s) => el.querySelector(s);
+    const stage = $q('.cf-stage'), drop = $q('.cf-drop'), chest = $q('.cf-chest') || drop.firstElementChild;
+    const closed = $q('.cf-closed'), open = $q('.cf-open'), leak = $q('.cf-leak');
+    const anims = [];
+    const A = (node, kf, opt) => { if (!node) return null; const x = node.animate(kf, { fill: 'forwards', ...opt }); anims.push(x); return x; };
+    const timers = [];
+    const at = (ms, fn) => timers.push(setTimeout(fn, ms));
+    let opened = false, ended = false, t0 = performance.now();
+
+    // 1) Giriş: yukarıdan düşer, yere vurup ezilir, toz kalkar
+    A(drop, [{ transform: 'translateY(-120px) scale(.94,1.08)', opacity: 0 }, { transform: 'translateY(0) scale(.94,1.08)', opacity: 1, offset: .8 }, { transform: 'translateY(0) scale(1.14,.84)' }],
+      { duration: T.land, easing: 'cubic-bezier(.55,0,1,.45)' });
+    at(T.land, () => {
+      sfx('chestLand');
+      A(drop, [{ transform: 'scale(1.14,.84)' }, { transform: 'scale(.97,1.04)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' });
+      el.querySelectorAll('.cf-dust i').forEach((d, k) => A(d, [{ transform: 'translate(0,0) scale(.4)', opacity: .8 }, { transform: `translate(${(k < 2 ? -1 : 1) * (40 + 30 * (k % 2))}px,-14px) scale(1.6)`, opacity: 0 }], { duration: 600, easing: 'ease-out' }));
+      this.chestShake(stage, 2 + q, 90);
+      // 2) Gerilim: titreme ve kilitten sızan ışık; kamera yavaşça yaklaşır
+      const tens = T.open - T.land - (q === 3 ? 330 : 100);
+      A(chest, Array.from({ length: 14 }, (_, k) => { const m = T.shake * (0.35 + 0.65 * (k / 13)); return { transform: `translate(${(k % 2 ? 1 : -1) * m}px,0) rotate(${(k % 2 ? -1 : 1) * m * 0.6}deg)` }; }).concat([{ transform: 'none' }]), { duration: tens, delay: 120, easing: 'linear' });
+      A(leak, [{ opacity: 0, transform: 'scaleX(.3)' }, { opacity: q >= 2 ? .75 : .5, transform: 'scaleX(.9)', offset: .6 }, { opacity: 1, transform: 'scaleX(1.05)' }], { duration: tens, delay: 120 });
+      A(stage, [{ transform: 'scale(1)' }, { transform: `scale(${T.zoom})` }], { duration: tens + 100, easing: 'ease-in' });
+      A($q('.cf-halo'), [{ opacity: 0 }, { opacity: q >= 2 ? .85 : .55 }], { duration: tens, delay: 120 });
+      if (q >= 2) sfx('chestRise');
+      if (q === 3) at(Math.round(tens * 0.55), () => el.classList.add('hot')); // ışık yakut-altına döner
+    });
+    // 3) Efsanevi: ani duraklama — ışık içeri çekilir, sandık büzülür
+    if (q === 3) at(T.open - 270, () => {
+      A(leak, [{ opacity: 1 }, { opacity: .15 }], { duration: 170 });
+      A(drop, [{ transform: 'scale(1)' }, { transform: 'scale(1.12,.84)' }], { duration: 170, easing: 'ease-in' });
+    });
+    else at(T.open - 100, () => A(drop, [{ transform: 'scale(1)' }, { transform: 'scale(1.1,.88)' }], { duration: 100, easing: 'ease-in' }));
     sfx('chest');
-    const tOpen = q === 3 ? 1700 : q === 2 ? 1150 : 900;
-    if (q >= 2) setTimeout(() => { if (!ended) el.classList.add('tease'); }, 500);
-    setTimeout(() => { if (!ended) { el.classList.add('open'); sfx('chestOpen'); if (q === 3) sfx('levelup', 0.25); } }, tOpen);
-    setTimeout(end, tOpen + (q === 3 ? 1400 : 800));
+
+    // 4) Patlama: kapalı → açık geçişi, flaş, şok halkası, sikke ve kıvılcımlar
+    const burst = () => {
+      if (opened) return;
+      opened = true;
+      for (const x of anims) { try { x.cancel(); } catch {} }
+      anims.length = 0;
+      el.classList.add('open');
+      if (open) { closed.style.opacity = 0; open.style.opacity = 1; }
+      if (leak) leak.style.opacity = 0;
+      sfx('chestOpen'); sfx('coins'); if (q >= 2) sfx('chestBoom'); if (q === 3) sfx('horn');
+      A(drop, [{ transform: 'translateY(0) scale(.88,1.16)' }, { transform: `translateY(-${T.lift}px) scale(.96,1.05)`, offset: .45 }, { transform: 'translateY(0) scale(1.04,.96)', offset: .8 }, { transform: 'translateY(0) scale(1)' }], { duration: 420, easing: 'ease-out' });
+      A(stage, [{ transform: `scale(${q === 3 ? 0.98 : 1})` }, { transform: 'scale(1.02)', offset: .4 }, { transform: 'scale(1)' }], { duration: 380, easing: 'ease-out' });
+      this.chestShake(el, 3 + q * 1.5, 160 + q * 30);
+      A($q('.cf-flash'), [{ opacity: [0, .35, .45, .65][q] }, { opacity: 0 }], { duration: 90 + q * 10, easing: 'ease-out' });
+      A($q('.cf-ring'), [{ transform: 'translate(-50%,-50%) scale(.2)', opacity: .9 }, { transform: 'translate(-50%,-50%) scale(2.4)', opacity: 0 }], { duration: 520, easing: 'cubic-bezier(.2,.7,.3,1)' });
+      if (q === 3) A($q('.cf-ring.r2'), [{ transform: 'translate(-50%,-50%) scale(.2)', opacity: .8 }, { transform: 'translate(-50%,-50%) scale(3.2)', opacity: 0 }], { duration: 700, delay: 120, easing: 'cubic-bezier(.2,.7,.3,1)' });
+      A($q('.cf-halo'), [{ opacity: 1, transform: 'translate(-50%,-50%) scale(.8)' }, { opacity: .7, transform: 'translate(-50%,-50%) scale(1.1)' }], { duration: 600, easing: 'ease-out' });
+      if (q >= 2) A($q('.cf-beam'), [{ opacity: 0, transform: 'translateX(-50%) scaleY(.2)' }, { opacity: .9, transform: 'translateX(-50%) scaleY(1)' }], { duration: 420, easing: 'ease-out' });
+      el.querySelectorAll('.cf-coin').forEach((c, k) => {
+        const side = k % 2 ? 1 : -1, dx = side * (30 + Math.random() * (60 + q * 30)), up = 70 + Math.random() * (60 + q * 25), big = q === 3 && k < 3 ? 1.6 : 0.8 + Math.random() * 0.5;
+        A(c, [{ transform: 'translate(0,0) scale(.5) rotateY(0deg)', opacity: 1 }, { transform: `translate(${dx * 0.55}px,${-up}px) scale(${big}) rotateY(360deg)`, opacity: 1, offset: .45 }, { transform: `translate(${dx}px,${40 + Math.random() * 40}px) scale(${big}) rotateY(720deg)`, opacity: 0 }],
+          { duration: 800 + Math.random() * 400, delay: Math.random() * 90, easing: 'cubic-bezier(.25,.6,.5,1)' });
+      });
+      el.querySelectorAll('.cf-spark').forEach((c, k) => {
+        const dx = (Math.random() - 0.5) * (80 + q * 40), up = 90 + Math.random() * (70 + q * 40);
+        A(c, [{ transform: 'translate(0,0) scale(1)', opacity: 1 }, { transform: `translate(${dx}px,${-up}px) scale(.3)`, opacity: 0 }], { duration: 900 + Math.random() * 700, delay: 60 + Math.random() * 250, easing: 'ease-out' });
+      });
+      // Işık sütunu ve hale yavaşça nefes alır
+      at(450, () => { A($q('.cf-halo'), [{ opacity: .7 }, { opacity: .45 }, { opacity: .7 }], { duration: 1400, iterations: Infinity, easing: 'ease-in-out' }); });
+    };
+    const finish = () => { if (ended) return; ended = true; timers.forEach(clearTimeout); el.remove(); done(); };
+    at(T.open, burst);
+    at(T.end, finish);
+    // Dokunuş: gerilimdeyken hemen aç; açıldıktan sonra içeriğe geç
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (performance.now() - t0 < 180) return;
+      if (!opened) { timers.forEach(clearTimeout); timers.length = 0; burst(); at(650, finish); } else finish();
+    });
+  }
+
+  // Kısa, sönümlenen sarsıntı (yalnız verilen kapsayıcı)
+  chestShake(node, amp, ms) {
+    const kf = Array.from({ length: 8 }, (_, k) => { const a = amp * (1 - k / 8); return { translate: `${(Math.random() - 0.5) * 2 * a}px ${(Math.random() - 0.5) * 2 * a}px` }; });
+    kf.push({ translate: '0 0' });
+    node.animate(kf, { duration: ms, easing: 'linear' });
   }
 
   // Seviye atlama kutlaması: ekranı kilitlemeyen, kendiliğinden kaybolan altın şerit
   celebrate(title, sub, icon = ico('medal')) {
-    sfx('levelup');
+    sfx('celebrate');
     document.querySelector('.celebrate')?.remove();
     const el = document.createElement('div');
     el.className = 'celebrate';
@@ -1407,12 +1564,12 @@ export class HUD {
     html += this.coreHtml(id, d, lv, owned);
     if (owned) {
       const eq = g.cmdGear(id);
-      sig.push(JSON.stringify(g.gearState().eq[id] || {}), g.gearState().inv.length);
+      sig.push(JSON.stringify(g.gearState().eq[id] || {}), g.gearState().inv.length, Object.values(eq).map((x) => x.lv).join());
       html += `<h4 class="sec">Teçhizat</h4><div class="gslots">${GEAR_SLOT_ORDER.map((sl) => {
         const it = eq[sl], S = GEAR_SLOTS[sl], have = g.gearInv(sl).length;
         return `<button class="gslot ${it ? 't' + it.tier : 'empty'}" data-act="open" data-m="gearpick" data-arg="${id}|${sl}" style="--gt:${it ? GEAR_TIERS[it.tier].color : 'rgba(255,255,255,.2)'}">
           <span class="gs-ico">${it ? this.gearIcon(it) : `<span class="gemo dim">${S.icon}</span>`}</span>
-          <small class="gs-slot">${S.name}</small><b>${it ? esc(it.name) : have ? '＋ Tak' : '—'}</b>${it ? `<small class="gs-tier">Kademe ${GEAR_TIERS[it.tier].roman}</small>` : ''}</button>`;
+          <small class="gs-slot">${S.name}</small><b>${it ? esc(it.name) + (it.lv ? ` +${it.lv}` : '') : have ? '＋ Tak' : '—'}</b>${it ? `<small class="gs-tier">Kademe ${GEAR_TIERS[it.tier].roman}</small>` : ''}</button>`;
       }).join('')}</div>
       <div class="actions"><button class="btn tiny" data-act="open" data-m="armory">🎒 Cephanelik (${g.gearInv().length})</button></div>`;
     }
@@ -1469,10 +1626,18 @@ export class HUD {
   }
 
   gearIcon(it, cls = '') { return art(`gear/${it.id}`, `<span class="gemo">${it.icon}</span>`, `a-gear ${cls}`); }
+  // Güçlendirme düğmesi (+1 … +5)
+  gearUpHtml(it) {
+    const g = this.g;
+    if (it.u == null) return '';
+    if ((it.lv || 0) >= GEAR_MAX_LV) return `<div class="gup"><span class="pos">⚒️ Azami güç (+${GEAR_MAX_LV})</span></div>`;
+    const c = gearUpCost(it.tier, it.lv || 0), e = g.gearUpCheck(it.u);
+    return `<div class="gup"><button class="btn tiny ${e ? '' : 'primary'}" data-act="gearup" data-u="${it.u}" ${e ? 'disabled' : ''} title="${esc(e || '')}">⚒️ Güçlendir +${(it.lv || 0) + 1} · ${ico('gold')}${fmt(c.gold)} ${ico('iron')}${fmt(c.iron)}</button><small class="muted">Her seviye tüm değerleri +%15</small></div>`;
+  }
   gearCard(it, extra = '') {
     const T = GEAR_TIERS[it.tier];
-    return `<div class="gcard" style="--gt:${T.color}"><div class="gc-head"><span class="gc-ico">${this.gearIcon(it)}</span><div><b>${esc(it.name)}</b><small style="color:${T.color}">${GEAR_SLOTS[it.slot].name} · Kademe ${T.roman} · ${T.name}</small></div></div>
-      <ul class="gc-lines">${gearLines(it).map((l) => `<li>${esc(l)}</li>`).join('')}</ul><small class="muted">${esc(it.desc)}</small>${extra}</div>`;
+    return `<div class="gcard" style="--gt:${T.color}"><div class="gc-head"><span class="gc-ico">${this.gearIcon(it)}</span><div><b>${esc(it.name)}${it.lv ? ` <span class="glv">+${it.lv}</span>` : ''}</b><small style="color:${T.color}">${GEAR_SLOTS[it.slot].name} · Kademe ${T.roman} · ${T.name}</small></div></div>
+      <ul class="gc-lines">${gearLines(it).map((l) => `<li>${esc(l)}</li>`).join('')}</ul><small class="muted">${esc(it.desc)}</small>${this.gearUpHtml(it)}${extra}</div>`;
   }
   // Bir komutanın bir yuvası için eşya seçimi
   view_gearpick(arg) {
@@ -1481,31 +1646,33 @@ export class HUD {
     if (!d || !S) return { title: 'Teçhizat', sig: 'x', html: '<p class="muted">Komutan bulunamadı.</p>' };
     const cur = g.cmdGear(cmd)[slot];
     const list = g.gearInv(slot).sort((a, b) => GEAR_BY_ID[b.id].tier - GEAR_BY_ID[a.id].tier || a.id.localeCompare(b.id));
-    const sig = [cmd, slot, JSON.stringify(g.gearState().eq), list.map((x) => x.u).join()];
+    const sig = [cmd, slot, JSON.stringify(g.gearState().eq), list.map((x) => x.u + ':' + (x.lv || 0) + (g.gearUpCheck(x.u) || '')).join()];
     let html = `<p class="muted">${esc(d.name)} için ${S.icon} <b>${S.name}</b> seç. Eşyalar komutanın temel özelliklerini artırır ve ordusuna etki eder. Bir eşya aynı anda tek komutanda olabilir.</p>`;
     if (cur) html += `<h4 class="sec">Takılı</h4>${this.gearCard(cur, `<div class="actions"><button class="btn tiny" data-act="gearoff" data-c="${cmd}" data-s="${slot}">Çıkar</button></div>`)}`;
     const rest = list.filter((x) => !cur || x.u !== cur.u);
     html += `<h4 class="sec">Cephanelikteki ${S.name.toLowerCase()} eşyaları (${rest.length})</h4>`;
     if (!rest.length) html += `<p class="muted">Bu yuva için eşyan yok. Teçhizat sandıklardan çıkar (Gümüş sandıkta %55, Altın'da kesin).</p>`;
     html += `<div class="glist">${rest.map((x) => {
-      const it = { ...GEAR_BY_ID[x.id], u: x.u }, who = g.gearWearer(x.u);
+      const it = g.gearItem(x), who = g.gearWearer(x.u);
       const e = g.equipCheck(cmd, x.u);
-      return this.gearCard(it, `<div class="actions">${who ? `<small class="muted">🎖️ ${esc(g.cmdDef(who).name)} taşıyor</small>` : ''}<button class="btn tiny primary" data-act="gearequip" data-c="${cmd}" data-u="${x.u}" ${e ? 'disabled' : ''} title="${esc(e || '')}">${who ? 'Al ve tak' : 'Tak'}</button>${who ? '' : `<button class="btn tiny" data-act="gearsell" data-u="${x.u}">Erit 🪙${GEAR_SELL[it.tier]}</button>`}</div>`);
+      return this.gearCard(it, `<div class="actions">${who ? `<small class="muted">🎖️ ${esc(g.cmdDef(who).name)} taşıyor</small>` : ''}<button class="btn tiny primary" data-act="gearequip" data-c="${cmd}" data-u="${x.u}" ${e ? 'disabled' : ''} title="${esc(e || '')}">${who ? 'Al ve tak' : 'Tak'}</button>${who ? '' : `<button class="btn tiny" data-act="gearsell" data-u="${x.u}">Erit 🪙${g.gearSellValue(x)}</button>`}</div>`);
     }).join('')}</div><div class="actions"><button class="btn" data-act="profile" data-c="${cmd}">◂ ${esc(d.name)}</button></div>`;
     return { title: `${S.icon} ${S.name} · ${d.name}`, sig: sig.join('|'), html };
   }
   // Cephanelik: tüm teçhizat
   view_armory() {
     const g = this.g, st = g.gearState();
-    const sig = [st.inv.map((x) => x.u).join(), JSON.stringify(st.eq)];
-    let html = `<p class="muted">Komutan teçhizatı: silah, zırh, başlık ve değerli emanet. Kademe I sıradan, II nadir, III efsanevidir. Takmak için komutanın profilindeki yuvaya dokun. Fazla eşyaları eritip altına çevirebilirsin.</p>`;
-    if (!st.inv.length) html += `<p class="muted">Henüz teçhizatın yok. Sandıklardan çıkar: Tahta %30 · Gümüş %55 · Altın kesin · Efsanevi Hazine 2 eşya.</p>`;
+    const sig = [st.inv.map((x) => x.u + ':' + (x.lv || 0) + (g.gearUpCheck(x.u) || '')).join(), JSON.stringify(st.eq)];
+    let html = `<details class="info"><summary>ⓘ Teçhizat nasıl çalışır?</summary><p class="muted">Komutan teçhizatı: silah, zırh, başlık ve değerli emanet. Kademe I sıradan, II nadir, III efsanevidir. Takmak için komutanın profilindeki yuvaya dokun. Fazla eşyaları eritip altına çevirebilirsin.</p></details>`;
+    if (!st.inv.length) html += `<div class="gempty"><div class="gslots4">${GEAR_SLOT_ORDER.map((k) => `<div class="gslot4"><span>${GEAR_SLOTS[k].icon}</span><small>${GEAR_SLOTS[k].name}</small></div>`).join('')}</div>
+      <p><b>Henüz teçhizatın yok.</b><br><span class="muted">Sandıklardan çıkar: Tahta %30 · Gümüş %55 · Altın kesin · Efsanevi Hazine 2 eşya.</span></p>
+      <div class="actions"><button class="btn primary" data-act="open" data-m="store">💎 Hazine'ye git</button><button class="btn" data-act="open" data-m="season">🏅 Zafer Yolu sandıkları</button></div></div>`;
     for (const sl of GEAR_SLOT_ORDER) {
       const list = g.gearInv(sl).sort((a, b) => GEAR_BY_ID[b.id].tier - GEAR_BY_ID[a.id].tier);
       if (!list.length) continue;
       html += `<h4 class="sec">${GEAR_SLOTS[sl].icon} ${GEAR_SLOTS[sl].name} (${list.length})</h4><div class="glist">${list.map((x) => {
-        const it = { ...GEAR_BY_ID[x.id], u: x.u }, who = g.gearWearer(x.u);
-        return this.gearCard(it, `<div class="actions">${who ? `<small class="muted">🎖️ ${esc(g.cmdDef(who).name)} taşıyor</small>` : `<button class="btn tiny" data-act="gearsell" data-u="${x.u}">Erit 🪙${GEAR_SELL[it.tier]}</button>`}</div>`);
+        const it = g.gearItem(x), who = g.gearWearer(x.u);
+        return this.gearCard(it, `<div class="actions">${who ? `<small class="muted">🎖️ ${esc(g.cmdDef(who).name)} taşıyor</small>` : `<button class="btn tiny" data-act="gearsell" data-u="${x.u}">Erit 🪙${g.gearSellValue(x)}</button>`}</div>`);
       }).join('')}</div>`;
     }
     return { title: '🎒 Cephanelik', sig: sig.join('|'), html };
@@ -1516,7 +1683,7 @@ export class HUD {
     const sig = [s.cmd.owned.join(), s.armies.map((a) => a.cmd + a.state).join(), JSON.stringify(s.cmd.lv), JSON.stringify(s.cmd.items || {}), s.cmd.owned.map((id) => g.apOf(id)).join()];
     const S = SIDES[g.side()], O = SIDES[g.side() === 'hilal' ? 'hac' : 'hilal'];
     sig.push(JSON.stringify(s.cmd.acad || {}));
-    let html = `<div class="actions"><button class="btn primary" data-act="open" data-m="academy">🏛️ Harp Akademisi</button><button class="btn" data-act="open" data-m="armory">🎒 Cephanelik</button><button class="btn" data-act="open" data-m="collection">📖 Koleksiyon ${g.collection().owned.length}/${g.collection().all.length}${g.collReady().length ? ' · 🎁' : ''}</button></div><p class="muted">Cephen: <b>${S.icon} ${S.name}</b> · Komutan: <b>${s.cmd.owned.length}</b> · Her komutanın kendi ordusu vardır; askerleri Kışla'dan istediğin komutana atarsın. Her komutanın kendine özel bir eşyası vardır: 3 eşya komutanı açar (Saygı I), 6 eşya Saygı II, 9 eşya Saygı III. Her saygı seviyesi yetenek ağacının bir dalını açar. Eşyalar sandıklardan ve görevlerden gelir. ${O.icon} ${O.name} cephesinin komutanlarını alamazsın.</p>`;
+    let html = `<div class="actions"><button class="btn primary" data-act="open" data-m="academy">🏛️ Harp Akademisi</button><button class="btn" data-act="open" data-m="armory">🎒 Cephanelik</button><button class="btn" data-act="open" data-m="collection">📖 Koleksiyon ${g.collection().owned.length}/${g.collection().all.length}${g.collReady().length ? ' · 🎁' : ''}</button></div><p class="muted">Cephen: <b>${S.icon} ${S.name}</b> · Komutan: <b>${s.cmd.owned.length}</b></p><details class="info"><summary>ⓘ Komutanlar nasıl çalışır?</summary><p class="muted">Her komutanın kendi ordusu vardır; askerleri Kışla'dan istediğin komutana atarsın. Her komutanın kendine özel bir eşyası vardır: 3 eşya komutanı açar (Saygı I), 6 eşya Saygı II, 9 eşya Saygı III. Her saygı seviyesi yetenek ağacının bir dalını açar. Eşyalar sandıklardan ve görevlerden gelir. ${O.icon} ${O.name} cephesinin komutanlarını alamazsın.</p></details>`;
     html += `<h4 class="sec">Komutanların</h4>`;
     for (const id of s.cmd.owned) {
       const a = g.cmdArmy(id);
@@ -1597,24 +1764,34 @@ export class HUD {
     const g = this.g;
     const r = g.s.reports.find((x) => x.id === id);
     if (!r) return { title: 'Rapor', sig: 'none', html: '<p class="muted">Rapor bulunamadı.</p>' };
-    const side = (title, before, after, fid) => {
-      const lost = {};
-      for (const t of UNIT_ORDER) lost[t] = (before[t] || 0) - (after[t] || 0);
-      return `<div class="side"><h4>${esc(title)}</h4><div class="lbl">Önce</div>${this.unitsHtml(before, fid)}<div class="lbl">Sonra</div>${this.unitsHtml(after, fid)}<div class="lbl">Kayıp: <b>${fmt(unitTotal(lost))}</b></div></div>`;
-    };
-    const verdict = r.defense
-      ? (r.win ? '🛡️ Savunma başarılı' : '🩸 Bölge kaybedildi')
-      : (r.win ? (r.captured ? '🏆 Zafer — bölge ele geçirildi' : '⚔️ Zafer') : '🩸 Yenilgi');
+    const title = r.defense ? (r.win ? 'SAVUNMA' : 'BOZGUN') : (r.win ? 'ZAFER' : 'BOZGUN');
+    const sub = r.defense
+      ? (r.win ? 'Savunma başarılı' : 'Bölge kaybedildi')
+      : (r.win ? (r.captured ? 'Bölge ele geçirildi' : 'Savaş kazanıldı') : 'Saldırı püskürtüldü');
     const wallTxt = r.wall > 1 ? ` · Sur ×${r.wall.toFixed(1)} → ×${r.effWall.toFixed(2)}` : '';
-    const html = `<div class="verdict ${r.win ? 'win' : 'loss'}">${verdict} ${this.starsHtml(r)}${r.streak >= 2 ? ` <span class="chip streak">🔥 ${r.streak} seri</span>` : ''}</div>${r.firstGems ? `<p class="pos">🏰 Bu şehri ilk kez fethettin: 💎${r.firstGems}</p>` : ''}
-      <p class="muted">${r.defense ? `${esc(r.army)} saldırdı → ${esc(r.target)}` : `${esc(r.army)} → ${esc(r.target)}`}${wallTxt}</p>
-      ${r.defense ? `<p class="muted">🛡️ Savunan: garnizon${r.guards?.length ? ' + ' + esc(r.guards.join(', ')) : ''}${r.cmd ? ` (🎖️ ${esc(r.cmd)})` : ''} · Düşman komutanı: ${esc(r.enemyCmd)}${r.enemyLv ? ` (Sv. ${r.enemyLv})` : ''}</p>` : ''}
-      ${!r.defense && r.cmd ? `<p class="muted">🎖️ Komutan: ${esc(r.cmd)}${r.loot ? ` · Ganimet 🪙${fmt(r.loot)}` : ''}</p>` : ''}
-      ${r.banditLoot ? `<p class="pos">☠ Eşkıya kampı (Sv. ${r.banditLv}) dağıtıldı · Ganimet: ${Object.entries(r.banditLoot).map(([k, v]) => `${ico(k)}${fmt(v)}`).join(' ')}${r.banditChest ? ` · ${chestIco(r.banditChest, 'inl')} ${CHESTS[r.banditChest].name} düştü!` : ''}</p>` : ''}
+    const lostOf = (b, a) => UNIT_ORDER.reduce((n, t) => n + Math.max(0, (b[t] || 0) - (a[t] || 0)), 0);
+    const myLost = lostOf(r.attBefore, r.attAfter), enLost = lostOf(r.defBefore, r.defAfter);
+    const myShare = myLost + enLost ? Math.round((100 * enLost) / (myLost + enLost)) : 50;
+    const row = (t) => {
+      const ab = r.attBefore[t] || 0, aa = r.attAfter[t] || 0, db = r.defBefore[t] || 0, da = r.defAfter[t] || 0;
+      if (!ab && !db) return '';
+      const cell = (v, l) => `<td class="${l ? (v ? 'l' : 'z') : ''}">${fmt(v)}</td>`;
+      return `<tr>${cell(ab)}${cell(aa)}${cell(ab - aa, 1)}<td class="un">${unitIcon(t, t === 'ozel' ? g.pf : null)} ${esc(UNITS[t].name)}</td>${cell(db)}${cell(da)}${cell(db - da, 1)}</tr>`;
+    };
+    const rows = UNIT_ORDER.map(row).join('');
+    const html = `<div class="rv-band ${r.win ? 'win' : 'loss'}"><h3>${title}</h3>${this.starsHtml(r)}${r.streak >= 2 ? ` <span class="chip streak">${r.streak} seri</span>` : ''}
+        <p>${esc(sub)} · ${r.defense ? `${esc(r.army)} saldırdı → ${esc(r.target)}` : `${esc(r.army)} → ${esc(r.target)}`}${wallTxt}</p></div>
+      <div class="rv-vs"><div class="rv-side"><b>${esc(FACTIONS[g.pf].short.toLocaleUpperCase('tr'))}</b><small>${fmt(myLost)} kayıp</small></div>
+        <div class="rv-bar" title="Kayıp oranı"><i style="width:${myShare}%"></i></div>
+        <div class="rv-side enemy"><b>${esc(String(r.defName).toLocaleUpperCase('tr'))}</b><small>${fmt(enLost)} kayıp</small></div></div>
+      ${rows ? `<table class="rv-table"><tr><th>Önce</th><th>Sonra</th><th>Kayıp</th><th class="un">Birlik</th><th>Önce</th><th>Sonra</th><th>Kayıp</th></tr>${rows}</table>` : ''}
+      ${r.firstGems ? `<p class="pos">Bu şehri ilk kez fethettin: ${ico('gem')}${r.firstGems}</p>` : ''}
+      ${r.defense ? `<p class="muted">Savunan: garnizon${r.guards?.length ? ' + ' + esc(r.guards.join(', ')) : ''}${r.cmd ? ` (${esc(r.cmd)})` : ''} · Düşman komutanı: ${esc(r.enemyCmd)}${r.enemyLv ? ` (Sv. ${r.enemyLv})` : ''}</p>` : ''}
+      ${!r.defense && r.cmd ? `<p class="muted">Komutan: ${esc(r.cmd)}${r.loot ? ` · Ganimet ${ico('gold')}${fmt(r.loot)}` : ''}</p>` : ''}
+      ${r.banditLoot ? `<p class="pos">Eşkıya kampı (Sv. ${r.banditLv}) dağıtıldı · Ganimet: ${Object.entries(r.banditLoot).map(([k, v]) => `${ico(k)}${fmt(v)}`).join(' ')}${r.banditChest ? ` · ${chestIco(r.banditChest, 'inl')} ${CHESTS[r.banditChest].name} düştü!` : ''}</p>` : ''}
       ${this.procsHtml(r)}
-      ${r.xp ? `<p class="xpline">✨ +${fmt(r.xp)} tecrübe${r.lvUp ? ` · <b>${r.lvUp} seviye atladı${r.lv ? ` (Sv. ${r.lv})` : ''}!</b>` : ''}</p>` : ''}
+      ${r.xp ? `<p class="xpline">+${fmt(r.xp)} tecrübe${r.lvUp ? ` · <b>${r.lvUp} seviye atladı${r.lv ? ` (Sv. ${r.lv})` : ''}!</b>` : ''}</p>` : ''}
       ${r.note ? `<p class="warn">${esc(r.note)}</p>` : ''}
-      <div class="sides">${side(`Sen (${FACTIONS[g.pf].short})`, r.attBefore, r.attAfter, g.pf)}${side(r.defName, r.defBefore, r.defAfter, r.defFid)}</div>
       ${r.detail ? this.reportDetailHtml(r) : '<p class="muted">Bu rapor ayrıntılı rapor sisteminden önce yazıldı.</p>'}
       <div class="actions"><button class="btn" data-act="goto" data-t="${r.tile}">Haritada göster</button></div>`;
     return { title: 'Savaş Raporu', sig: String(id), html };
@@ -1643,7 +1820,7 @@ export class HUD {
       if (S.ctx.length) h += `<ul class="dlist ctx">${S.ctx.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>`;
       return h + '</div>';
     };
-    let html = `<details class="rsec" open><summary>⚖️ Etkin bufflar ve nerfler</summary><div class="dsides">${sideBox('Senin tarafın', D.mine)}${sideBox('Düşman', D.enemy)}</div></details>`;
+    let html = `<details class="rsec"><summary>Etkin güçlendirmeler ve zayıflatmalar</summary><div class="dsides">${sideBox('Senin tarafın', D.mine)}${sideBox('Düşman', D.enemy)}</div></details>`;
 
     // 2) Zar sonuçları
     const critMine = r.procs?.mine?.crit || 0, dodgeMine = r.procs?.mine?.dodge || 0;
@@ -1657,7 +1834,7 @@ export class HUD {
       return rows.length ? `<ul class="dlist rolls">${rows.join('')}</ul>` : '<div class="muted">İhtimal bazlı yetenek yok</div>';
     };
     // Aynı türden birden fazla yetenek varsa sayılar türün toplamıdır
-    html += `<details class="rsec" open><summary>🎲 Zar sonuçları</summary><div class="dsides">
+    html += `<details class="rsec"><summary>Zar sonuçları</summary><div class="dsides">
       <div class="dside"><h5>Senin tarafın</h5>${rollsHtml(D.rolls.mine, D.roundProcs.mine, critMine, dodgeMine)}</div>
       <div class="dside"><h5>Düşman</h5>${rollsHtml(D.rolls.enemy, D.roundProcs.enemy, critEnemy, dodgeEnemy)}</div></div></details>`;
 
@@ -1693,7 +1870,7 @@ export class HUD {
             <div class="lbar enemy"><i style="width:${(100 * enLeft) / Math.max(1, startEnemy)}%"></i><span>${fmt(enLeft)}</span></div></td>
           <td class="ev">${ev.join('<br>') || '<span class="muted">—</span>'}</td></tr>`;
       }).join('');
-      html += `<details class="rsec" open><summary>📜 Tur tur savaş</summary>
+      html += `<details class="rsec"><summary>Tur tur savaş</summary>
         <div class="rtable-wrap"><table class="rtable"><thead><tr><th>Tur</th><th>Senin vuruşun<br><small>düşman kaybı</small></th><th>Düşmanın vuruşu<br><small>senin kaybın</small></th><th>Kalan<br><small><span class="lg mine"></span>sen <span class="lg enemy"></span>düşman</small></th><th>Olaylar</th></tr></thead><tbody>${rows}</tbody></table></div>
         <p class="endline">🏁 ${this.endText(r, D)}</p>
         <p class="muted small">Kayıpların %${Math.round(D.wRate * 100)}'i ölmek yerine yaralandı${D.hosp ? `: 🏥 ${fmt(D.hosp.saved)} yaralı hastaneye kaldırıldı${D.hosp.lost ? `, <b class="neg">${fmt(D.hosp.lost)} yaralı hastanede yer olmadığı için öldü</b>` : ''}` : ''}. Hastane'den iyileştirebilirsin.</p></details>`;
@@ -1727,7 +1904,38 @@ export class HUD {
   }
 
   view_victory() {
-    return { title: 'Zafer!', sig: 'v' + this.g.s.meta.dyn, html: `<div class="verdict win">🏆 ${VICTORY_CITIES} şehre hükmediyorsun!</div>${this.victoryHtml()}` };
+    const holy = this.g.s.winBy === 'holy';
+    return { title: holy ? 'Kutsal Zafer!' : 'Zafer!', sig: 'v' + this.g.s.meta.dyn, html: `<div class="verdict win">${holy ? '✨ Batı\'dan Doğu\'ya kutsal şehirler senin bayrağın altında!' : `🏆 ${VICTORY_CITIES} şehre hükmediyorsun!`}</div>${this.victoryHtml()}` };
+  }
+
+  // Zafer koşulları: şehir sayısı ve kutsal şehirler
+  view_zafer() {
+    const g = this.g, s = g.s, c = g.count[g.pf], H = g.holyTiles(), held = g.holyHeld(), left = g.holyLeft();
+    const sig = [c.cities, H.map((h) => s.owner[h.i]).join(), !!s.holy, s.won, s.holyWon, s.meta.dyn];
+    const dyn = {};
+    let html = `<p class="muted">İki yoldan zafer kazanırsın. Hangisi önce gelirse Zafer ekranı açılır ve yeni hanedan kurabilirsin; diğer zafer için oynamaya devam edebilirsin.</p>`;
+    html += `<div class="wincard ${c.cities >= VICTORY_CITIES ? 'done' : ''}"><div class="wc-head">🏰 <b>Fetih Zaferi</b><span>${Math.min(c.cities, VICTORY_CITIES)} / ${VICTORY_CITIES}</span></div>
+      <div class="bar"><i style="width:${(100 * Math.min(c.cities, VICTORY_CITIES)) / VICTORY_CITIES}%"></i></div>
+      <small class="muted">${VICTORY_CITIES} şehre aynı anda hükmet. Başkentler de şehir sayılır.</small></div>`;
+    const R = g.holyByRegion(), ok = g.holyOk();
+    html += `<div class="wincard holy ${s.holyWon ? 'done' : ''}"><div class="wc-head">✨ <b>Kutsal Zafer</b><span>${held} şehir · ${HOLY_NEED} gerekli</span></div>
+      <div class="bar"><i style="width:${(100 * Math.min(held, HOLY_NEED)) / HOLY_NEED}%"></i></div>
+      <div class="regreq">${HOLY_REGION_ORDER.map((k) => `<span class="${R[k] ? 'pos' : 'neg'}">${R[k] ? '✓' : '✗'} ${HOLY_REGIONS[k].icon} ${HOLY_REGIONS[k].name} (${R[k]})</span>`).join('')}</div>`;
+    if (s.holyWon) html += `<div class="pos">✓ Kutsal Zafer kazanıldı</div>`;
+    else if (ok && left != null) {
+      dyn.hol = fmtTime(left / s.speed);
+      dyn.holb = `${(100 * (1 - left / HOLY_HOLD)).toFixed(1)}%`;
+      html += `<div class="holdbox">⏳ Şart sağlandı! Zafere kalan: <b data-k="hol"></b><div class="bar"><i data-k="holb" data-bar></i></div><small class="muted">Şehir sayısı ${HOLY_NEED}'in altına düşer ya da bir bölgede hiç şehrin kalmazsa sayaç sıfırlanır.</small></div>`;
+    } else html += `<small class="muted">Dokuz kutsal şehirden <b>${HOLY_NEED}</b> tanesini aynı anda tut — <b>Batı, Orta ve Doğu bölgelerinin her birinden en az bir</b> şehir olmalı — ve ${Math.round(HOLY_HOLD / 60)} dakika (oyun süresi) elinde kalsın.</small>`;
+    for (const k of HOLY_REGION_ORDER) {
+      html += `<h4 class="sec">${HOLY_REGIONS[k].icon} ${HOLY_REGIONS[k].name}</h4><div class="holylist">${H.filter((h) => h.region === k).map((h) => {
+        const o = s.owner[h.i], mine = o === g.pf;
+        return `<button class="holyitem ${mine ? 'mine' : ''}" data-act="goto" data-t="${h.i}"><span class="hi-ico">${h.icon}</span><b>${esc(h.name)}</b><small>${mine ? '✓ Senin' : o ? `${flagIco(o)} ${esc(FACTIONS[o].short)}` : 'Bağımsız'}${g.siegeMax(h.i) ? ` · 🧱 ${fmt(g.siegeMax(h.i))}` : ''}</small><small class="muted">${esc(h.why)}</small></button>`;
+      }).join('')}</div>`;
+    }
+    html += `</div>`;
+    if (s.won) html += this.victoryHtml();
+    return { title: '🏆 Zafer Yolları', sig: sig.join('|'), html, dyn };
   }
 }
 

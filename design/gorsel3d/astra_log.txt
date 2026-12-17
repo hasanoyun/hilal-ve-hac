@@ -1,0 +1,359 @@
+Reading additional input from stdin. Close stdin to start the turn.
+WARNING: This thread is configured to ask a human for approval. `codex exec` runs non-interactively and immediately rejects approval requests it receives.
+- To review requests yourself, run this turn from the TUI.
+- To change the thread's saved reviewer, pass `--config 'approvals_reviewer="auto_review"'` to `codex exec resume`.
+- To disable approval prompts for this and future turns, pass `--config 'approval_policy="never"'` to `codex exec resume`.
+OpenAI Codex v0.178.0-alpha.5
+--------
+workdir: /Users/hasanguler/Desktop/Mobile Game/design/gorsel3d
+model: gpt-6.3-astra
+provider: openai
+approval: on-request
+sandbox: read-only
+reasoning effort: high
+reasoning summaries: none
+session id: 01a27f8a-cd40-7f82-a8ec-39e9a9e6f5ef
+--------
+user
+# Hilal ve Haç — 1190: görsel ve animasyon danışma özeti (Tur 1)
+
+Sen deneyimli bir mobil strateji oyunu sanat yönetmeni ve teknik sanatçısın. Aşağıdaki oyunu inceleyip görselleri ve animasyonları **3D görünümlü, daha kaliteli** hâle getirmek için somut öneriler ver. Cevabı Türkçe, maddeler hâlinde ve somut yaz. Dosya yazma, komut çalıştırma; sadece cevabı yaz.
+
+## Oyun
+- 1190 yılında geçen, Avrupa + Kuzey Afrika + Orta Doğu haritasında 24 devletin toprak için yarıştığı **hex (altıgen) fetih stratejisi**. Hilal ve Haç cepheleri.
+- **Mobil, yatay ekran** (önce 812×375 telefonda test), tarayıcıda çalışır: **Phaser 3 (WebGL), derleme adımı yok, ES modülleri**. Ağır 3D motor yok.
+- Harita ~25.000 altıgen; arazi parçalar (chunk) hâlinde tek dokuya çiziliyor. Altıgen seviyeleri 1-3-5-15-25-50-200-300.
+- Oyun döngüsü: kaynak üretimi, bina yükseltme, asker eğitimi, komutanlı ordular haritada yürür, bölge/şehir fetheder, kuşatma, sandık açma, komutan teçhizatı, Hükümdarlık Mührü, Kutsal Zafer.
+
+## Şu anki görseller (ekli dosyalar)
+`ref/` klasöründe ekran görüntüleri:
+- `01_harita.png`: harita, normal yakınlık.
+- `02_harita_yakin.png`: harita, yakın.
+- `03_sehir.png`: başkent/binalar paneli.
+- `04_komutan.png`: komutan profili.
+- `05_yuruyen_ordu.png`: yürüyen ordu.
+- `06_savas_raporu.png`: savaş raporu.
+
+`ref/varliklar/` klasöründe tek tek varlıklar:
+- Arazi altıgen dokuları: `*_n*.jpg` boş arazi, seviye arttıkça doğa yoğunluğu artar; `yatak_*` kaynak yatağı, seviyeye göre yerleşim.
+- Birlik ikonları, komutan portresi, sandık, eşya ikonu, harita işaretleri (başkent, kale).
+- Yürüyüş sprite şeridi `yuruyus_sprite_selcuklu.png`: 1024×128, 8 kare. Kare 0-3 komutanlı yürüyüş, 4-7 asker.
+
+Bugünkü görseller ChatGPT görüntü üretimiyle yapıldı. Tarz yarı-boyalı, tepeden bakış, düz; ışık yönü ve ölçek tutarsız.
+
+Animasyonlar bugün Phaser tween'leri:
+- Seçili altıgen nabzı.
+- Savaş patlaması halkası.
+- Fetih bayrağı dikilmesi.
+- Bayrak dalgalanması.
+- 8 karelik yürüyüş sprite'ı.
+
+Savaş ve kuşatma ekranda görünmüyor; yalnız rapor açılıyor.
+
+## İstek (oyun sahibinden)
+"3D görünümü olan daha iyi görseller ve animasyonlar lazım. Görsel ve animasyonları aynı mantıkla hazırlat."
+
+## Sorular
+1. **Eleştiri:** Mevcut görselleri alan alan puanla (harita/arazi, şehir ve yerleşimler, birimler ve yürüyüş, arayüz paneli, ikonlar ve portreler). Her alan için en büyük 2 sorunu yaz.
+2. **"3D görünüm" tekniği:** Phaser 3 + mobil tarayıcı performansında hangisi doğru?
+   - Önceden render edilmiş 3D/izometrik sprite'lar (sahte 3D).
+   - Normal map ile 2D ışıklandırma (Phaser Light2D).
+   - Altıgenlere yükseklik/kabartma ve gölge.
+   - Harita üstünde three.js katmanı.
+   - Başka bir yol.
+
+   Kamera açısı da öner: tepeden mi, 3/4 izometrik mi, kaç derece? Hex ızgarayla uyumu ve okunabilirliği tartış.
+3. **Tek üretim mantığı:** Durağan görseller ve animasyonlar aynı görünsün diye nasıl bir hat kurulmalı? Şunları somutlaştır:
+   - Stil rehberi: ışık yönü, renk paleti, malzeme, kontur, ölçek.
+   - Yapay zekâ görüntü/video modelleriyle tutarlılık nasıl korunur?
+   - Animasyon kareleri nasıl üretilir (sprite sheet, video → kare, iskelet animasyonu)?
+4. **Animasyon listesi:** Hangi anlar canlandırılmalı? Önceliklendir. Her biri için süre, kare sayısı ve teknik ver:
+   - Yürüyüş, savaş çarpışması, kuşatma (mancınık ve sur), fetih, bina yükseltme.
+   - Sandık açma, seviye atlama, ortam (su, bayrak, duman).
+5. **İlk örnek paketi:** Oyun sahibine onaylatmak için uygulamadan önce hazırlanacak 4-6 örnek seç. Hangi varlıklar, hangi boyutta, nasıl sunulmalı?
+6. **Riskler:** Performans, okunabilirlik, mobil bellek, tarihî doğruluk ve tutarlılık riskleri nedir?
+
+Kısa ve uygulanabilir ol. Toplam en fazla ~900 kelime.
+codex
+# Hilal ve Haç — 1190 | Sanat yönetimi önerisi
+
+**Ana önerim, mevcut tarihî minyatür estetiğini koruyarak oyunu önceden render edilmiş 3D görünümlü, 2.5D bir strateji oyununa dönüştürmek.** Gerçek zamanlı 3D motor kullanmadan ciddi bir kalite artışı elde edilebilir.
+
+## 1. Mevcut görsellerin eleştirisi
+
+Puanlar mobil strateji oyunlarındaki hedef görsel kaliteye göredir.
+
+| Alan | Puan | En büyük iki sorun |
+|---|---|---|
+| Harita ve arazi | 5/10 | Dokular çok gürültülü. Komşu hex'ler arasında doğal geçiş ve yükseklik hissi zayıf. |
+| Şehir ve yerleşimler | 6/10 | Binalar zemine oturmuyor. Perspektif ve boyutlar tutarsız. |
+| Birimler ve yürüyüş | 4/10 | Kareler arasındaki hareket çok az. Ordu, harita üzerinde küçük ve silik kalıyor. |
+| Arayüz panelleri | 5/10 | Kahverengi tonlar birbirine karışıyor. Yazılar küçük ve görsel hiyerarşi zayıf. |
+| İkonlar ve portreler | 7/10 | Çizgi kalınlıkları değişiyor. Küçültüldüğünde işlemeler okunurluğunu kaybediyor. |
+
+**En güçlü varlıklar:** Altın sandık, başkent ve komutan portresi. Bunların Selçuklu süsleme dili yeni sanat yönünün temelini oluşturmalı.
+
+**En büyük problem:** Tek tek güzel görünen varlıklar, haritada birleştiğinde aynı dünyanın parçaları gibi görünmüyor.
+
+## 2. Hangi 3D tekniği kullanılmalı?
+
+| Teknik | Karar | Gerekçe |
+|---|---|---|
+| Önceden render edilmiş 3D sprite | ⭐ Ana yöntem | Yüksek kalite, düşük çalışma maliyeti |
+| Normal map / Light2D | Sınırlı kullanım | Sandık, portre ve özel efektlerde denenebilir |
+| Hex kabartması ve gölge | ⭐ Kesinlikle | Haritaya derinlik kazandırır |
+| three.js katmanı | Önermiyorum | Mobil performans ve entegrasyon riski |
+| Katmanlı 2.5D çizim | ⭐ Kesinlikle | Mevcut chunk sistemine uygun |
+
+### Kamera
+
+- Ortografik, **ufuktan 60° yukarıda**, yani tam tepeden 30° eğimli kamera.
+- Binalarda ve birliklerde 3/4 görünüm.
+- Mevcut hex koordinatları ve tıklama geometrisi korunmalı.
+- Gerçek izometrik açı kullanılmamalı. Dikey sıkışma, yoğun haritada okunabilirliği azaltır.
+
+### Harita katmanları
+
+1. Kesintisiz temel arazi dokusu.
+2. Yumuşak yükselti ve arazi gölgeleri.
+3. Ağaç, kaya, dağ ve yerleşim sprite'ları.
+4. Devlet sınırları ve seçim efektleri.
+5. Hareketli ordular, bayraklar ve atmosfer.
+6. Yazılar ve seviye göstergeleri.
+
+İlk üç katmanın durağan bölümleri chunk dokularına işlenebilir. Yüksek nesnelerin örtüşmesi için gerektiğinde ayrı derinlik sıralaması yapılmalı.
+
+Her hex'i yükseltilmiş masa oyunu taşı gibi çizmekten kaçınılmalı. Kabartma doğal araziye uygulanmalı.
+
+## 3. Görsel ve animasyon için tek üretim hattı
+
+### Stil rehberi
+
+| Özellik | Standart |
+|---|---|
+| Sanat tarzı | Stilize 3D, boyanmış minyatür diorama |
+| Işık | Sol üstten, 45° yükseklik |
+| Gölge | Sağ alta, yumuşak, %25–35 opaklık |
+| Malzeme | Mat taş, eskitilmiş ahşap, saten metal, dokulu kumaş |
+| Kontur | İnce koyu kahverengi, sert siyah çizgisiz |
+| Renk | Toprak tonları, zümrüt, lacivert, sıcak altın |
+| Kamera | Sabit ortografik 60° |
+| Ölçek | Başkent 1,4 hex, kale 1 hex, ordu 0,8 hex genişliğinde |
+
+Arazi renkleri biraz soluk, etkileşimli nesneler daha doygun olmalı.
+
+### Yapay zekâ ile üretim
+
+- Önce onaylanmış bir **ana stil referans sayfası** oluşturulmalı.
+- Tüm üretimlerde aynı referanslar, kamera, ışık, malzeme ve renk tanımları kullanılmalı.
+- Her devlet için renk, arma, mimari ve kıyafet referansları sabitlenmeli.
+- Seviye değişimleri mevcut görsel üzerinden türetilmeli.
+- Her animasyon karesi bağımsız üretilmemeli. Karakterin yüzü, kıyafeti ve oranları değişebilir.
+
+### Animasyon üretimi
+
+**En kaliteli hat:** AI konsept → Blender 3D model → iskelet animasyonu → sabit kameradan render → şeffaf sprite atlası → Phaser.
+
+Blender yalnızca üretim aşamasında kullanılır. Oyuna 3D motor eklenmez.
+
+**Daha ekonomik hat:** AI ana görsel → katmanlara ayırma → 2D iskelet animasyonu → sprite sheet.
+
+AI video → kare çıkarma yöntemi duman, su ve büyülü efektlerde kullanılabilir. Ana karakterlerde tutarlılık riski yüksektir.
+
+Tüm karelerde sabit ayak noktası, ölçek ve kamera korunmalı.
+
+## 4. Animasyon öncelikleri
+
+| Öncelik | Animasyon | Süre | Kare | Teknik |
+|---|---|---:|---:|---|
+| P0 | Atlı yürüyüş | 0,8 sn | 12 | Döngüsel sprite |
+| P0 | Piyade yürüyüş | 1 sn | 12 | Döngüsel sprite |
+| P0 | Savaş çarpışması | 1,5 sn | 18 | Sprite + toz + kıvılcım |
+| P0 | Kuşatma ve sur efekti | 2,4 sn | 24 | Katmanlı sprite + parçacık |
+| P0 | Fetih | 1,2 sn | 12 | Bayrak + sınır renk geçişi |
+| P1 | Bina yükseltme | 1,5 sn | 16 | Toz + model değişimi |
+| P1 | Sandık açma | 1,8 sn | 24 | Ön render + ışık |
+| P1 | Seviye atlama | 0,9 sn | 12 | Altın parçacık + tween |
+| P2 | Bayrak | 1,2 sn | 8 | Döngüsel sprite |
+| P2 | Su | 3 sn | 12 | Doku animasyonu |
+| P2 | Baca dumanı | 2,5 sn | 10 | Parçacık sistemi |
+
+Kare sayıları kaynak animasyon içindir. Oyun ekranı daha yüksek FPS ile çalışabilir.
+
+### Savaşın ekranda gösterimi
+
+- **0–0,3 sn** — Orduların karşılaşması.
+- **0,3–1,1 sn** — Çarpışma, toz, birlik hareketleri ve hafif ekran sarsıntısı.
+- **1,1–1,5 sn** — Kaybeden ordunun geri çekilmesi.
+- **1,5–2,7 sn** — Fetih gerçekleşmişse bayrak ve sınır değişimi.
+- Ardından savaş raporu.
+
+Animasyonlar atlanabilir olmalı ve mevcut savaş hesaplamasını değiştirmemeli.
+
+## 5. İlk onay paketi
+
+Tüm varlıkları yenilemeden önce şu altı örneği hazırlatırdım.
+
+| Örnek | Üretim boyutu | Sunum |
+|---|---|---|
+| Ova, orman, dağ, bozkır | 256×256 / parça | Birleşik 7×7 hex harita |
+| Selçuklu başkenti | 512×512 | Mevcut ve yeni yan yana |
+| Kaynak yerleşimi | 256×256 | 15, 25, 50 seviye gelişimi |
+| Atlı komutan ve piyade | 192×192 / kare | 12 karelik yürüyüş döngüleri |
+| Savaş ve fetih | 384×384 / efekt | 3 saniyelik video |
+| Altın sandık | 512×512 / kare | Açılış animasyonu |
+
+**En önemli onay görseli**, bütün yeni varlıkların mevcut arayüzle birlikte gösterildiği 812×375 gerçek telefon ölçeğindeki harita olmalı. Normal ve yakın zoom ayrı sunulmalı.
+
+## 6. Riskler ve çözümler
+
+- **Performans:** 25.000 hex'e ayrı animasyon veya ışık uygulanmamalı. Yalnızca görünür nesneler canlandırılmalı.
+- **Bellek:** 2048×2048 RGBA atlas yaklaşık 16 MiB tüketir. Atlasları ihtiyaç oldukça yükleyip boşaltın.
+- **Okunabilirlik:** Uzak zoom'da seviye etiketlerini azaltın, küçük detayları gizleyin ve turkuaz sınırları inceltin.
+- **Arayüz:** Panel metinlerini büyütün, arka plan dokusunu sadeleştirin, altın süslemeyi başlıklarda yoğunlaştırın.
+- **Tarihî doğruluk:** 1190 için her devletin mimari, kıyafet ve arma referanslarını dönem kaynaklarıyla doğrulayın.
+- **Tutarlılık:** 24 devletin üretimine geçmeden önce tek bir devletin bütün görsel dilini tamamlayın.
+
+**Son kararım:** Önce Selçuklu bölgesini yeni sanat diliyle hazırlayın. Arazi, başkent, yürüyüş ve savaş aynı ekranda ikna edici görünüyorsa üretim standardını sabitleyip diğer 23 devlete genişletin.
+tokens used
+10.803
+# Hilal ve Haç — 1190 | Sanat yönetimi önerisi
+
+**Ana önerim, mevcut tarihî minyatür estetiğini koruyarak oyunu önceden render edilmiş 3D görünümlü, 2.5D bir strateji oyununa dönüştürmek.** Gerçek zamanlı 3D motor kullanmadan ciddi bir kalite artışı elde edilebilir.
+
+## 1. Mevcut görsellerin eleştirisi
+
+Puanlar mobil strateji oyunlarındaki hedef görsel kaliteye göredir.
+
+| Alan | Puan | En büyük iki sorun |
+|---|---|---|
+| Harita ve arazi | 5/10 | Dokular çok gürültülü. Komşu hex'ler arasında doğal geçiş ve yükseklik hissi zayıf. |
+| Şehir ve yerleşimler | 6/10 | Binalar zemine oturmuyor. Perspektif ve boyutlar tutarsız. |
+| Birimler ve yürüyüş | 4/10 | Kareler arasındaki hareket çok az. Ordu, harita üzerinde küçük ve silik kalıyor. |
+| Arayüz panelleri | 5/10 | Kahverengi tonlar birbirine karışıyor. Yazılar küçük ve görsel hiyerarşi zayıf. |
+| İkonlar ve portreler | 7/10 | Çizgi kalınlıkları değişiyor. Küçültüldüğünde işlemeler okunurluğunu kaybediyor. |
+
+**En güçlü varlıklar:** Altın sandık, başkent ve komutan portresi. Bunların Selçuklu süsleme dili yeni sanat yönünün temelini oluşturmalı.
+
+**En büyük problem:** Tek tek güzel görünen varlıklar, haritada birleştiğinde aynı dünyanın parçaları gibi görünmüyor.
+
+## 2. Hangi 3D tekniği kullanılmalı?
+
+| Teknik | Karar | Gerekçe |
+|---|---|---|
+| Önceden render edilmiş 3D sprite | ⭐ Ana yöntem | Yüksek kalite, düşük çalışma maliyeti |
+| Normal map / Light2D | Sınırlı kullanım | Sandık, portre ve özel efektlerde denenebilir |
+| Hex kabartması ve gölge | ⭐ Kesinlikle | Haritaya derinlik kazandırır |
+| three.js katmanı | Önermiyorum | Mobil performans ve entegrasyon riski |
+| Katmanlı 2.5D çizim | ⭐ Kesinlikle | Mevcut chunk sistemine uygun |
+
+### Kamera
+
+- Ortografik, **ufuktan 60° yukarıda**, yani tam tepeden 30° eğimli kamera.
+- Binalarda ve birliklerde 3/4 görünüm.
+- Mevcut hex koordinatları ve tıklama geometrisi korunmalı.
+- Gerçek izometrik açı kullanılmamalı. Dikey sıkışma, yoğun haritada okunabilirliği azaltır.
+
+### Harita katmanları
+
+1. Kesintisiz temel arazi dokusu.
+2. Yumuşak yükselti ve arazi gölgeleri.
+3. Ağaç, kaya, dağ ve yerleşim sprite'ları.
+4. Devlet sınırları ve seçim efektleri.
+5. Hareketli ordular, bayraklar ve atmosfer.
+6. Yazılar ve seviye göstergeleri.
+
+İlk üç katmanın durağan bölümleri chunk dokularına işlenebilir. Yüksek nesnelerin örtüşmesi için gerektiğinde ayrı derinlik sıralaması yapılmalı.
+
+Her hex'i yükseltilmiş masa oyunu taşı gibi çizmekten kaçınılmalı. Kabartma doğal araziye uygulanmalı.
+
+## 3. Görsel ve animasyon için tek üretim hattı
+
+### Stil rehberi
+
+| Özellik | Standart |
+|---|---|
+| Sanat tarzı | Stilize 3D, boyanmış minyatür diorama |
+| Işık | Sol üstten, 45° yükseklik |
+| Gölge | Sağ alta, yumuşak, %25–35 opaklık |
+| Malzeme | Mat taş, eskitilmiş ahşap, saten metal, dokulu kumaş |
+| Kontur | İnce koyu kahverengi, sert siyah çizgisiz |
+| Renk | Toprak tonları, zümrüt, lacivert, sıcak altın |
+| Kamera | Sabit ortografik 60° |
+| Ölçek | Başkent 1,4 hex, kale 1 hex, ordu 0,8 hex genişliğinde |
+
+Arazi renkleri biraz soluk, etkileşimli nesneler daha doygun olmalı.
+
+### Yapay zekâ ile üretim
+
+- Önce onaylanmış bir **ana stil referans sayfası** oluşturulmalı.
+- Tüm üretimlerde aynı referanslar, kamera, ışık, malzeme ve renk tanımları kullanılmalı.
+- Her devlet için renk, arma, mimari ve kıyafet referansları sabitlenmeli.
+- Seviye değişimleri mevcut görsel üzerinden türetilmeli.
+- Her animasyon karesi bağımsız üretilmemeli. Karakterin yüzü, kıyafeti ve oranları değişebilir.
+
+### Animasyon üretimi
+
+**En kaliteli hat:** AI konsept → Blender 3D model → iskelet animasyonu → sabit kameradan render → şeffaf sprite atlası → Phaser.
+
+Blender yalnızca üretim aşamasında kullanılır. Oyuna 3D motor eklenmez.
+
+**Daha ekonomik hat:** AI ana görsel → katmanlara ayırma → 2D iskelet animasyonu → sprite sheet.
+
+AI video → kare çıkarma yöntemi duman, su ve büyülü efektlerde kullanılabilir. Ana karakterlerde tutarlılık riski yüksektir.
+
+Tüm karelerde sabit ayak noktası, ölçek ve kamera korunmalı.
+
+## 4. Animasyon öncelikleri
+
+| Öncelik | Animasyon | Süre | Kare | Teknik |
+|---|---|---:|---:|---|
+| P0 | Atlı yürüyüş | 0,8 sn | 12 | Döngüsel sprite |
+| P0 | Piyade yürüyüş | 1 sn | 12 | Döngüsel sprite |
+| P0 | Savaş çarpışması | 1,5 sn | 18 | Sprite + toz + kıvılcım |
+| P0 | Kuşatma ve sur efekti | 2,4 sn | 24 | Katmanlı sprite + parçacık |
+| P0 | Fetih | 1,2 sn | 12 | Bayrak + sınır renk geçişi |
+| P1 | Bina yükseltme | 1,5 sn | 16 | Toz + model değişimi |
+| P1 | Sandık açma | 1,8 sn | 24 | Ön render + ışık |
+| P1 | Seviye atlama | 0,9 sn | 12 | Altın parçacık + tween |
+| P2 | Bayrak | 1,2 sn | 8 | Döngüsel sprite |
+| P2 | Su | 3 sn | 12 | Doku animasyonu |
+| P2 | Baca dumanı | 2,5 sn | 10 | Parçacık sistemi |
+
+Kare sayıları kaynak animasyon içindir. Oyun ekranı daha yüksek FPS ile çalışabilir.
+
+### Savaşın ekranda gösterimi
+
+- **0–0,3 sn** — Orduların karşılaşması.
+- **0,3–1,1 sn** — Çarpışma, toz, birlik hareketleri ve hafif ekran sarsıntısı.
+- **1,1–1,5 sn** — Kaybeden ordunun geri çekilmesi.
+- **1,5–2,7 sn** — Fetih gerçekleşmişse bayrak ve sınır değişimi.
+- Ardından savaş raporu.
+
+Animasyonlar atlanabilir olmalı ve mevcut savaş hesaplamasını değiştirmemeli.
+
+## 5. İlk onay paketi
+
+Tüm varlıkları yenilemeden önce şu altı örneği hazırlatırdım.
+
+| Örnek | Üretim boyutu | Sunum |
+|---|---|---|
+| Ova, orman, dağ, bozkır | 256×256 / parça | Birleşik 7×7 hex harita |
+| Selçuklu başkenti | 512×512 | Mevcut ve yeni yan yana |
+| Kaynak yerleşimi | 256×256 | 15, 25, 50 seviye gelişimi |
+| Atlı komutan ve piyade | 192×192 / kare | 12 karelik yürüyüş döngüleri |
+| Savaş ve fetih | 384×384 / efekt | 3 saniyelik video |
+| Altın sandık | 512×512 / kare | Açılış animasyonu |
+
+**En önemli onay görseli**, bütün yeni varlıkların mevcut arayüzle birlikte gösterildiği 812×375 gerçek telefon ölçeğindeki harita olmalı. Normal ve yakın zoom ayrı sunulmalı.
+
+## 6. Riskler ve çözümler
+
+- **Performans:** 25.000 hex'e ayrı animasyon veya ışık uygulanmamalı. Yalnızca görünür nesneler canlandırılmalı.
+- **Bellek:** 2048×2048 RGBA atlas yaklaşık 16 MiB tüketir. Atlasları ihtiyaç oldukça yükleyip boşaltın.
+- **Okunabilirlik:** Uzak zoom'da seviye etiketlerini azaltın, küçük detayları gizleyin ve turkuaz sınırları inceltin.
+- **Arayüz:** Panel metinlerini büyütün, arka plan dokusunu sadeleştirin, altın süslemeyi başlıklarda yoğunlaştırın.
+- **Tarihî doğruluk:** 1190 için her devletin mimari, kıyafet ve arma referanslarını dönem kaynaklarıyla doğrulayın.
+- **Tutarlılık:** 24 devletin üretimine geçmeden önce tek bir devletin bütün görsel dilini tamamlayın.
+
+**Son kararım:** Önce Selçuklu bölgesini yeni sanat diliyle hazırlayın. Arazi, başkent, yürüyüş ve savaş aynı ekranda ikna edici görünüyorsa üretim standardını sabitleyip diğer 23 devlete genişletin.

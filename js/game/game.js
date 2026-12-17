@@ -21,6 +21,9 @@ import { HospitalMixin } from './hospital.js';
 import { MetaMixin } from './meta.js';
 import { AiStrategyMixin } from './aistrategy.js';
 import { GearMixin, initGear } from './gear.js';
+import { SealMixin, initSeal } from './seal.js';
+import { SiegeMixin, initSiege, SIEGE_WALL_IN_BATTLE } from './siege.js';
+import { HOLY, HOLY_HOLD, HOLY_NEED, HOLY_REGION_ORDER } from '../data/holy.js';
 import { DIFFS, diffOf } from '../data/difficulty.js';
 import { baseRelation, pairKey } from '../data/diplomacy.js';
 
@@ -104,6 +107,8 @@ export function newState(world, fid, diff = 'normal') {
   };
   state.kisla = mkKisla();
   initGear(state);
+  initSeal(state);
+  initSiege(state);
   initDiplomacy(state);
   initCommanders(state);
   return state;
@@ -138,6 +143,8 @@ export class Game {
     for (const u of UNIT_ORDER) { this.s.kisla.units[u] ??= 0; this.s.kisla.wounded[u] ??= 0; this.s.kisla.pending[u] ??= 0; }
     this.ensureArmies();
     initGear(this.s);
+    initSeal(this.s);
+    initSiege(this.s);
     this.s.raids ||= [];
     this.s.convoys ||= [];
     this.s.diff ||= 'normal';
@@ -271,7 +278,8 @@ export class Game {
     r.stone *= (1 + 0.12 * b.tasocagi) * (tr.stone || 1);
     r.iron *= (1 + 0.12 * b.demirhane) * (tr.iron || 1);
     r.gold *= (1 + 0.15 * b.pazar) * (tr.gold || 1);
-    const trade = (1 + 0.08 * this.allies().length) * this.dynProd(); // müttefik ticareti × hanedan bonusu
+    if (this.hasSeal('kervan')) r.gold *= 1.15;
+    const trade = (1 + 0.08 * this.allies().length) * this.dynProd() * (this.hasSeal('vergi') ? 1.08 : 1); // müttefik ticareti × hanedan × Vergi Düzeni
     for (const k of RES) r[k] *= trade;
     r.food -= this.totalTroops() / 10; // asker iaşesi
     return r;
@@ -285,7 +293,7 @@ export class Game {
   cap(fid = this.pf) {
     const lvl = fid === this.pf ? this.s.bld.saray : (this.s.ai[fid]?.palace || 1);
     // Harita büyüdükçe sınır da büyür (ilk sürüm: 8 + 4·Sv + 2·şehir)
-    return 30 + lvl * 15 + (this.count[fid]?.cities || 0) * 6;
+    return 30 + lvl * 15 + (this.count[fid]?.cities || 0) * 6 + (fid === this.pf ? this.sealCapBonus() : 0);
   }
   // Ordu kapasitesi: 300 + tüm kışlaların seviye toplamı × 40 (5 kışla Sv.10 → 2.300)
   // Ordu kapasitesi: kışlalardan gelen taban + komutanın Liderliği (a verilirse)
@@ -341,6 +349,7 @@ export class Game {
   trainTime(unit, n) {
     let per = this.unitDef(unit).time / (1 + 0.1 * (this.s.bld[UNIT_BARRACKS[unit]] || 0));
     if (this.pf === 'macar' && unit === 'suvari') per *= 0.7;
+    if (this.hasSeal('seferberlik')) per *= 0.8;
     return per * n;
   }
   unitDef(unit, fid = this.pf) { return unit === 'ozel' && FACTIONS[fid]?.elite ? { ...UNITS.ozel, ...FACTIONS[fid].elite } : UNITS[unit]; }
@@ -431,7 +440,7 @@ export class Game {
       sp = Math.min(sp, v);
     }
     if (!isFinite(sp)) sp = 1;
-    return sp * (this.trait(fid).march || 1) * this.cmdEffects(a).march;
+    return sp * (this.trait(fid).march || 1) * this.cmdEffects(a).march * (fid === this.pf && this.hasSeal('menzil') ? 1.1 : 1);
   }
   moveCost(i, fid = this.pf) {
     const t = this.w.tiles[i];
@@ -620,7 +629,7 @@ export class Game {
     if (bandit) { const b = this.banditUnits(bandit); for (const u of UNIT_ORDER) units[u] += b[u]; }
     if (o === this.pf) {
       // Sur binası tüm bölgelerin garnizonunu, başkent komşuluğu ise iki katına çıkarır.
-      const m = (1 + 0.15 * this.s.bld.sur) * (t.nb.includes(this.capIdx) ? 2 : 1);
+      const m = (1 + 0.15 * this.s.bld.sur) * (t.nb.includes(this.capIdx) ? 2 : 1) * (this.hasSeal('karakol') ? 1.2 : 1);
       for (const u of UNIT_ORDER) units[u] = Math.round(units[u] * m);
     }
     return { units, wall, bonus, fid: o, bandit };
@@ -695,7 +704,7 @@ export class Game {
       stay = r.win;
       // Eşkıyalara karşı tecrübe ×1,5 (komutan seviyelendirmek için)
       const g = this.gainXp(a.cmd, Math.round(this.battleXp(unitTotal(d.units) * d.wall * d.bonus, unitTotal(before), r.win) * (d.bandit ? BANDIT_XP : 1)));
-      let captured = false, note = '', banditLv = 0, banditLoot = null, banditChest = null;
+      let captured = false, sieged = false, note = '', banditLv = 0, banditLoot = null, banditChest = null;
       const wasBandit = !!this.s.bandits[i], wasBoss = !!this.s.bandits[i]?.boss;
       if (r.win && this.s.bandits[i]) {
         banditLv = this.s.bandits[i].lv;
@@ -712,14 +721,15 @@ export class Game {
       }
       if (r.win) {
         if (this.reachable(i, this.pf) && this.count[this.pf].tiles < this.cap()) {
-          const fallen = t.capitalOf && t.capitalOf === o && o !== this.pf ? o : null;
-          this.setOwner(i, this.pf);
-          captured = true;
-          if (o && this.s.dip.warScore[o] !== undefined) this.s.dip.warScore[o] += t.city ? 3 : 1;
-          if (t.city) this.s.stats.cityCaptures++;
-          this.passAdd(5, 'tiles');
-          if (t.city) this.passAdd(40, 'cities');
-          if (fallen) this.eliminate(fallen, this.pf);
+          if (this.siegeMax(i) > 0) {
+            // Büyük şehir / başkent: savunucular yenildi, şimdi surlar dövülecek
+            const S = this.siegeStart(i, o, r.D);
+            sieged = true;
+            note = `Savunucular yenildi — kuşatma başladı. Surlar: ${Math.ceil(S.hp)}/${S.max}. Ordun burada kaldıkça surları döver.`;
+          } else {
+            this.captureTile(i, o);
+            captured = true;
+          }
         } else {
           this.s.gar[i] = { u: emptyUnits(), until: this.s.t + 60 };
           note = banditLv ? 'Eşkıya kampı dağıtıldı. Bölge sınırında olmadığı için toprağına katılmadı; ordun burada bekliyor.' : 'Bölge temizlendi ama bağlantı ya da toprak sınırı yüzünden alınamadı.';
@@ -730,7 +740,7 @@ export class Game {
       const meta = this.onAttack({ win: r.win, before, after: r.A, tile: i, city: captured && !!t.city, bandit: wasBandit, boss: wasBoss });
       const report = {
         stars: meta.stars, streak: meta.streak, firstGems: meta.first, boss: wasBoss,
-        id: this.s.nextId++, t: this.s.t, army: a.name, target: label, tile: i, win: r.win, captured, note,
+        id: this.s.nextId++, t: this.s.t, army: a.name, target: label, tile: i, win: r.win, captured, sieged, note,
         attBefore: before, attAfter: { ...r.A }, defBefore: d.units, defAfter: r.D,
         wall: d.wall, effWall: r.wall, defFid: o, cmd: this.cmdDef(a.cmd).name, loot, plunderFood, banditLv, banditLoot, banditChest,
         procs: { mine: { fired: P.fired, crit: r.counts.critA, dodge: r.counts.dodgeA } },
@@ -745,7 +755,7 @@ export class Game {
       };
       this.s.reports.unshift(report);
       if (this.s.reports.length > 20) this.s.reports.length = 20;
-      const msg = r.win ? (captured ? `Zafer! ${label} ele geçirildi.` : `Zafer: ${label}. ${note}`) : `Yenilgi: ${a.name}, ${label} önünde geri çekildi.`;
+      const msg = r.win ? (captured ? `Zafer! ${label} ele geçirildi.` : sieged ? `Zafer: ${label} savunucuları yenildi, 🧱 kuşatma başladı.` : `Zafer: ${label}. ${note}`) : `Yenilgi: ${a.name}, ${label} önünde geri çekildi.`;
       this.log(msg, r.win ? 'win' : 'loss', { report: report.id, tile: i });
       this.emit('battle', report);
       this.emit('clash', i, r.win);
@@ -770,6 +780,18 @@ export class Game {
     this.emit('change');
   }
 
+  // Oyuncu bir bölgeyi ele geçirir (savaşla ya da kuşatma sonunda)
+  captureTile(i, o) {
+    const t = this.w.tiles[i];
+    const fallen = t.capitalOf && t.capitalOf === o && o !== this.pf ? o : null;
+    this.setOwner(i, this.pf);
+    if (o && this.s.dip.warScore[o] !== undefined) this.s.dip.warScore[o] += t.city ? 3 : 1;
+    if (t.city) this.s.stats.cityCaptures++;
+    this.passAdd(5, 'tiles');
+    if (t.city) this.passAdd(40, 'cities');
+    if (fallen) this.eliminate(fallen, this.pf);
+  }
+
   // Bir ordunun bir bölgeye saldırısını (komutan etkileriyle) hesaplar; hem gerçek savaş hem tahmin için.
   // real=false: tahmin (zar atılmaz, ihtimaller beklenen değerle); real=true: gerçek savaş (zar atılır)
   simulate(a, i, real = false) {
@@ -787,6 +809,8 @@ export class Game {
     };
     const defMod = (u) => { const m = baseD(u); return { ...m, atk: m.atk * eff.enemyAtk, def: m.def * eff.enemyDef, hp: m.hp * P.weaken }; };
     let wall = d.wall > 1 ? 1 + (d.wall - 1) * eff.wallMult : 1;
+    // Kuşatmalı bölgelerde surların asıl yükü kuşatma aşamasında; savaşta etkisi azalır
+    if (wall > 1 && o !== this.pf && this.siegeMax(i) > 0) wall = 1 + (wall - 1) * SIEGE_WALL_IN_BATTLE;
     if (P.breach) wall = 1;
     const r = fight(a.units, attMod, d.units, defMod, wall, d.bonus, {
       siege: eff.siege, first: eff.first, ...this.procOpts(P), stunD: P.stun, breakD: P.panic, expect: !real, log: real,
@@ -968,6 +992,8 @@ export class Game {
     this.armyTick(dt);
     this.aiTick(dt);
     this.raidTick(dt);
+    this.sealTick(dt);
+    this.siegeTick(dt);
     this.convoyTick(dt);
     this.hospitalTick(dt);
     this.banditTick(dt);
@@ -977,7 +1003,51 @@ export class Game {
     if (this.questT > 1) { this.questT = 0; this.questTick(); this.autoReinforce(); this.seasonTick(); this.metaTick(); }
     if (!s.won && this.count[this.pf].cities >= VICTORY_CITIES) {
       s.won = true;
+      s.winBy = 'cities';
       this.log(`Zafer! ${VICTORY_CITIES} şehre hükmediyorsun.`, 'big');
+      this.emit('victory');
+    }
+    this.holyTick();
+  }
+
+  // ---------- Kutsal şehirler zaferi ----------
+  holyTiles() {
+    if (!this._holy) {
+      const byName = {};
+      this.w.tiles.forEach((t, i) => { if (t.city) byName[t.city.name] = i; });
+      this._holy = HOLY.map((h) => ({ ...h, i: byName[h.name] })).filter((h) => h.i != null);
+    }
+    return this._holy;
+  }
+  holyHeld() { return this.holyTiles().filter((h) => this.s.owner[h.i] === this.pf).length; }
+  // Bölge başına tutulan kutsal şehir sayısı
+  holyByRegion() {
+    const r = Object.fromEntries(HOLY_REGION_ORDER.map((k) => [k, 0]));
+    for (const h of this.holyTiles()) if (this.s.owner[h.i] === this.pf) r[h.region]++;
+    return r;
+  }
+  // Zafer şartı: en az HOLY_NEED şehir ve her bölgeden en az biri
+  holyOk() { const r = this.holyByRegion(); return this.holyHeld() >= HOLY_NEED && HOLY_REGION_ORDER.every((k) => r[k] > 0); }
+  // Hepsi tutuluyorsa zafere kalan oyun süresi, yoksa null
+  holyLeft() { return this.s.holy ? Math.max(0, this.s.holy.since + HOLY_HOLD - this.s.t) : null; }
+  holyTick() {
+    const s = this.s, all = this.holyOk();
+    if (s.holyWon) return;
+    if (!all) {
+      if (s.holy) { s.holy = null; this.log('✨ Kutsal şehir şartı bozuldu — kutsal zafer sayacı sıfırlandı.', 'loss'); this.emit('change'); }
+      return;
+    }
+    if (!s.holy) {
+      s.holy = { since: s.t };
+      this.log(`✨ Kutsal şehir şartı sağlandı! ${Math.round(HOLY_HOLD / 60)} dakika (oyun süresi) elinde tutarsan Kutsal Zafer kazanırsın.`, 'big');
+      this.emit('holy');
+      this.emit('change');
+    } else if (s.t - s.holy.since >= HOLY_HOLD) {
+      s.holyWon = true;
+      s.won = true;
+      s.winBy = 'holy';
+      this.emit('holy');
+      this.log('✨ KUTSAL ZAFER! Batı\'dan Doğu\'ya kutsal şehirler senin bayrağın altında.', 'big');
       this.emit('victory');
     }
   }
@@ -1059,4 +1129,4 @@ export class Game {
   }
 }
 
-Object.assign(Game.prototype, DiplomacyMixin, CommanderMixin, RaidMixin, FieldMixin, BanditMixin, QuestMixin, SeasonMixin, HospitalMixin, MetaMixin, AiStrategyMixin, GearMixin);
+Object.assign(Game.prototype, DiplomacyMixin, CommanderMixin, RaidMixin, FieldMixin, BanditMixin, QuestMixin, SeasonMixin, HospitalMixin, MetaMixin, AiStrategyMixin, GearMixin, SealMixin, SiegeMixin);

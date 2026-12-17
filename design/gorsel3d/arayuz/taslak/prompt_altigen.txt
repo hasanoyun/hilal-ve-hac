@@ -1,0 +1,235 @@
+                         812 px
+┌────────────────────────────────────────────────────────────┐
+│ SELÇUKLU │ 5 KAYNAK │ 5 GÖSTERGE │ HARİTA │ SES │ HIZ    │ 44
+├──────────────────────────────────────────────────────┬─────┤
+│ ┌──────────┐                                         │Baş. │
+│ │          │                                         ├─────┤
+│ │ MINIMAP  │                                         │Kom. │
+│ │          │           3D HARİTA                     ├─────┤
+│ └──────────┘                                         │Gör. │
+│                                                      ├─────┤
+│                      KONYA                           │Zaf. │
+│                                                      ├─────┤
+│                                                      │Kra. │
+│                                                      ├─────┤
+│                                                      │Haz. │
+└──────────────────────────────────────────────────────┴─────┘
+```
+```text
+┌────────────────────────────────────────────────────────────┐
+│                        ÜST HUD                             │
+├──────────────────────────────────┬─────────────────────────┤
+│ ┌──────────┐                     │ TRAPEZUS             ×  │
+│ │ MINIMAP  │                     │ Trabzon · Şehir · Sv.50│
+│ └──────────┘                     ├─────────────────────────┤
+│                                  │ Verim                   │
+│             HARİTA               │ Kaynak değerleri        │
+│                                  ├─────────────────────────┤
+│         ◇ Seçili şehir           │ Savunma                 │
+│                                  │ Birlik değerleri        │
+│                                  ├─────────────────────────┤
+│                                  │ Kuşatma bilgisi         │
+│                                  │ [Topraklarına komşu değil]│
+└──────────────────────────────────┴─────────────────────────┘
+              468 px                         344 px
+```
+```text
+  🌾       🪵       🪨       ▰        ●
+ 8.000    8.000    8.000    2.500    20K
+ ━━━━━    ━━━━━    ━━━━━
+```
+```text
+┌─────────────────────────────────────────────────┐
+│ KONYA — BAŞKENT                              ×  │
+├─────────────────────────────────────────────────┤
+│  Binalar       Ordular       Hastane      [ikon]│
+├─────────────────────────────────────────────────┤
+│   Erzak    Kereste     Taş      Demir    Altın  │
+│   4.095      949      1.295     1.492     395   │
+│                     / dakika                    │
+├─────────────────────────────────────────────────┤
+│ Depo sınırı  8.000                  Sv.2  12,8K │
+│ ━━━━━━━  ━━━━━━━  ━━━━━━━  ━━━━━━━  ━━━━━━━   │
+├─────────────────────────────────────────────────┤
+│ İnşaat  0/2                                     │
+│ [ Boş yuva ]              [ Boş yuva ]          │
+├─────────────────────────────────────────────────┤
+│ Bina listesi                                    │
+│ [Bina görseli]  Saray · Sv.1       [Yükselt]    │
+└─────────────────────────────────────────────────┘
+```
+```text
+┌────────────────────────────────┐
+│ TRAPEZUS                    ×  │
+│ Trabzon · Şehir · Tepelik      │
+│ Gabras Ailesi          Sv. 50  │
+├────────────────────────────────┤
+│ ÜRETİM                         │
+│ Taş       +380   Demir    +150 │
+│ Erzak      +50   Altın     +40 │
+│                     / dakika   │
+├────────────────────────────────┤
+│ SAVUNMA                        │
+│  [İ]    [İ]    [İ]   [İ]   [İ] │
+│  585    315    135    0     0  │
+│ Sur ×1,8       Arazi ×1,20     │
+├────────────────────────────────┤
+│ Kuşatma · Sur 10.000           │
+│ Savunucuları yenince kuşatma   │
+│ başlar. Mancınık gerekli.      │
+├────────────────────────────────┤
+│  Topraklarına komşu değil      │
+└────────────────────────────────┘
+```
+```text
+┌────────────────────────────────────────────────────┐
+│ SAVAŞ RAPORU                                    ×  │
+├────────────────────────────────────────────────────┤
+│                ✦ ZAFER ✦                          │
+│              Bölge ele geçirildi                   │
+│          I. Ordu → Bozkır (Sv. 5)                 │
+│          Kutbeddin Melikşah · +26 tecrübe         │
+├─────────────────────────┬──────────────────────────┤
+│       SELÇUKLU          │      YEREL GARNİZON     │
+│       26 kayıp          │         180 kayıp       │
+├─────────────────────────┴──────────────────────────┤
+│          Önce  Sonra  Kayıp   Önce  Sonra  Kayıp  │
+│ Birlik 1  900   889    −11      36     0    −36   │
+│ Birlik 2  400   389    −11      54     0    −54   │
+│ Birlik 3  300   297     −3      90     0    −90   │
+│ Birlik 4   20    19     −1       0     0      0   │
+│ Birlik 5   60    60      0       0     0      0   │
+├────────────────────────────────────────────────────┤
+│ ▾ Etkin bufflar ve nerfler                         │
+└────────────────────────────────────────────────────┘
+```
+```text
+┌────────────────────────────────────────────────────┐
+│ HAZİNE                         ◆ 70    ◉ 0      ×  │
+├────────────────────────────────────────────────────┤
+│                  ELMASLA AL                        │
+│                                                    │
+│  ┌────────┐ ┌────────┐ ┌────────┐ ┌────────────┐  │
+│  │ Sandık │ │ Sandık │ │ Sandık │ │   Sandık   │  │
+│  │ Tahta  │ │ Gümüş  │ │ Altın  │ │ Efsanevi  │  │
+│  │ ◆ 40   │ │ ◆ 120  │ │ ◆ 350  │ │   ◆ 900   │  │
+│  └────────┘ └────────┘ └────────┘ └────────────┘  │
+├────────────────────────────────────────────────────┤
+│                KAYNAK PAKETLERİ                   │
+│  Erzak    Kereste    Taş       Demir     Altın    │
+│  +2000     +2000    +2000      +2000     +2000    │
+│   ◆10       ◆10      ◆10        ◆10       ◆10     │
+└────────────────────────────────────────────────────┘
+```
+```text
+Design a production-ready premium mobile grand strategy game UI
+screenshot for an original historical conquest game called
+"Hilal ve Haç — 1190", set in medieval Anatolia during the
+Seljuk and Crusader period.
+
+Exact landscape composition: 812 × 375 CSS pixels, rendered at
+1624 × 750 pixels for high-resolution presentation. Edge-to-edge
+game screenshot, no phone mockup, no device frame, no external
+background.
+
+Use the provided new 3D map concept as the primary visual
+reference. Preserve its beautiful pre-rendered miniature world,
+warm sunlight from the upper left, realistic golden grasslands,
+detailed mountain ranges, winding blue rivers, medieval stone
+cities, turquoise Seljuk domes, tiny trees, subtle hexagonal
+terrain grid, thin glowing turquoise territorial borders and
+natural soft shadows. No thick outlines.
+
+Create a sophisticated, restrained medieval interface inspired
+by Seljuk architectural geometry, carved walnut, aged bronze,
+antique gold and deep petroleum green.
+
+The interface must feel expensive, tactile, functional and
+readable on a real landscape smartphone.
+
+TOP RESOURCE BAR:
+A compact 44 CSS pixel tall dark walnut strip across the full
+width, with a subtle bronze lower edge and delicate geometric
+corner details.
+
+On the left, a small turquoise and gold Seljuk eight-pointed
+star emblem followed by the Turkish faction name "SELÇUKLU".
+
+Show five beautiful miniature 3D resource icons with readable
+numeric values: wheat, timber, stone, iron ingots and gold coins.
+Include compact military power, battle count, territory count,
+city count and diamond indicators, followed by map, sound and
+speed controls. Use subtle amber capacity indicators.
+
+MAP AREA:
+Keep the left 58 percent of the screen available for the
+detailed 3D map. Include a small 112 × 86 CSS pixel minimap
+in the upper left beneath the resource bar, with a thin bronze
+frame and a small collapse control.
+
+Show a selected medieval city on a highlighted hex tile in
+the visible map area. Keep the selected city fully visible.
+
+OPEN RIGHT-SIDE INFORMATION PANEL:
+A 344 CSS pixel wide contextual side drawer occupying the right
+42 percent of the screen, directly below the top resource bar.
+The drawer replaces the normal right-side navigation while open.
+
+Use a rich dark walnut background #251D17, slightly lighter
+content surfaces #342B24, subtle brushed bronze borders #82613A,
+antique gold accents #E8BB65, warm ivory typography #FFF3D9
+and deep Seljuk teal #165650.
+
+Use a subtle top-left edge highlight, soft dimensional shadows,
+small restrained Seljuk geometric ornaments, 8–10 pixel corner
+radii, and generous consistent spacing.
+
+All visible interface text must be in accurate Turkish.
+
+Panel content, from top to bottom:
+
+"TRAPEZUS" in elegant gold classical serif typography with
+a clear close button in the upper right.
+
+"Trabzon · Şehir · Tepelik · Sv. 50"
+"Gabras Ailesi"
+
+A compact production section titled "ÜRETİM" with four
+miniature resource icons arranged in two aligned columns,
+showing +380, +150, +50 and +40 per minute.
+
+A section titled "SAVUNMA" containing five distinct medieval
+unit icons in a single evenly spaced row, with clearly readable
+values 585, 315, 135, 0, 0.
+
+A compact secondary information row:
+"Sur ×1,8     Arazi ×1,20"
+
+A small siege information area:
+"Kuşatma · Sur 10.000"
+"Savunucuları yenince kuşatma başlar."
+
+A clearly visible disabled action area at the bottom reading:
+"Topraklarına komşu değil"
+
+TYPOGRAPHY AND USABILITY:
+Use Cinzel-inspired classical serif typography for major
+headings and a clean humanist sans-serif similar to Source
+Sans 3 for all body text and numbers.
+
+Design for actual 812 × 375 mobile readability, with minimum
+44 × 44 CSS pixel interactive hit areas, clear visual hierarchy,
+aligned numbers and compact but comfortable spacing.
+
+The map should remain bright and visually dominant. The panel
+should provide calm, high-contrast information.
+
+Avoid excessive gold decoration, excessive parchment texture,
+emoji icons, cartoon outlines, neon colors, modern sci-fi
+elements, oversized fantasy ornaments, tiny unreadable text,
+unnecessary buttons, invented game features, bottom navigation
+bars, desktop-sized UI elements and full-screen modal overlays.
+
+The final image should look like an authentic shipped mobile
+strategy game screenshot, with cohesive art direction between
+the 3D miniature map and the polished HTML/CSS-feasible UI.

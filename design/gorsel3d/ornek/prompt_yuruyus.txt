@@ -1,0 +1,15 @@
+Using the attached approved Seljuk commander reference (and the attached style sheet for overall style), create ONE production-ready sprite sheet containing exactly EIGHT distinct consecutive animation frames of the SAME mounted commander walking in place.
+
+OUTPUT: wide 2:1 image, exactly 4 columns and 2 rows of eight equal square cells, read left to right, top row first. Uniform pure flat magenta background #FF00FF in every cell for chroma-key removal. No grid lines, borders, text or frame numbers.
+
+IDENTITY LOCK: preserve the exact same bay horse, rider, face, conical helmet, lamellar armor, emerald cloak, turquoise kaftan, gold-trimmed emerald saddlecloth, round shield, lance with emerald pennant, colors, proportions and painted 3D miniature material look from the reference in every frame.
+
+CAMERA LOCK: fixed orthographic camera, 60 degrees above the horizon, high three-quarter view. Horse facing diagonally toward screen lower-right, identical orientation in all eight frames. Warm upper-left sunlight and soft self-shadowing exactly like the reference.
+
+ANIMATION: eight evenly spaced phases of one complete natural four-beat horse walk cycle.
+Frame 1: left hind hoof contacts ground. Frame 2: weight transfer. Frame 3: left front hoof contacts ground. Frame 4: passing pose. Frame 5: right hind hoof contacts ground. Frame 6: weight transfer. Frame 7: right front hoof contacts ground. Frame 8: passing pose returning smoothly to frame 1.
+Clearly alternating leg positions, subtle head nod, slight rider bob, gentle tail sway, pennant and cloak following through. No gallop, no airborne poses.
+
+REGISTRATION: the horse's ground-center point sits at the same position in every cell; identical scale; the whole horse, rider and pennant fit inside each cell with padding; hooves on the same horizontal baseline at about 85 percent of cell height.
+
+DO NOT: camera movement, rotation, zoom, redesign, morphing, extra or missing legs, duplicated poses, changing equipment, motion blur, dust, scenery, ground shadows, black outlines.

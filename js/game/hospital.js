@@ -42,7 +42,7 @@ export const HospitalMixin = {
     for (const t of UNIT_ORDER) {
       const n = units[t] || 0;
       if (!n) continue;
-      for (const [k, v] of Object.entries(this.unitDef(t).cost)) c[k] = (c[k] || 0) + Math.ceil(v * n * HEAL_COST);
+      for (const [k, v] of Object.entries(this.unitDef(t).cost)) c[k] = (c[k] || 0) + Math.ceil(v * n * HEAL_COST * (this.hasSeal?.('sifa') ? 0.75 : 1));
     }
     return c;
   },
@@ -50,7 +50,7 @@ export const HospitalMixin = {
     const speed = 1 + 0.1 * (this.s.bld.hastane || 0);
     let t = unitTotal(units) > 0 ? HEAL_BASE : 0;
     for (const u of UNIT_ORDER) t += (units[u] || 0) * this.unitDef(u).time * HEAL_TIME;
-    return t / speed;
+    return (t / speed) * (this.hasSeal?.('sifa') ? 0.75 : 1);
   },
   healCheck(units, aid) {
     const n = unitTotal(units);

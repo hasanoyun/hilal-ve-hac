@@ -8,14 +8,18 @@ import { isRaid } from '../game/raids.js';
 
 const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
 const mmss = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-import { renderTerrainCanvas, drawOwnership } from './render.js';
+import { renderTerrainCanvas, drawOwnership, renderLevelBadges3d } from './render.js';
 import { ROMAN } from '../game/game.js';
 import { mapImg } from '../ui/art.js';
+import { HOLY } from '../data/holy.js';
+import { in3d, cityArt, depArt } from '../data/region3d.js';
 
 // Yürüyen ordu şeridi: 8 kare (0-3 atlı komutan, 4-7 asker), her biri MARCH_CELL piksel
 const MARCH_CELL = 128;
 // Komutan önde, üç asker arkada (sağa bakarken). y büyük olan önde çizilir.
 const FORMATION = [{ x: -17, y: -3, s: 0.19 }, { x: -9, y: 3, s: 0.19 }, { x: -22, y: 5, s: 0.19 }, { x: 4, y: 1, s: 0.27, cmd: true }];
+// 3D görünümlü şerit: figürler daha detaylı, okunsun diye biraz daha büyük ve aralıklı
+const FORMATION3D = [{ x: -20, y: -4, s: 0.25 }, { x: -11, y: 3, s: 0.25 }, { x: -27, y: 5, s: 0.25 }, { x: 5, y: 2, s: 0.36, cmd: true }];
 
 const MAX_ZOOM = 3;
 
@@ -35,13 +39,16 @@ export class MapScene extends Phaser.Scene {
     // yalnızca açık deniz olan parçalar ×0,35 çözünürlükte (düz su bulanık görünmez).
     const ts = 1.2, CH = 1024;
     const land = w.tiles.filter((t) => t.terrain !== 'su');
+    const r3 = mapImg('terrain3d/ova_1') ? land.filter(in3d) : [];
     let n = 0;
     for (let cy = 0; cy < w.height; cy += CH) {
       for (let cx = 0; cx < w.width; cx += CH) {
         const rect = { x: cx, y: cy, w: Math.min(CH, w.width - cx), h: Math.min(CH, w.height - cy) };
         const M = 60;
         const hasLand = land.some((t) => t.x > rect.x - M && t.x < rect.x + rect.w + M && t.y > rect.y - M && t.y < rect.y + rect.h + M);
-        const k = hasLand ? ts : 0.35;
+        // 3D bölgedeki parçalar daha yüksek çözünürlükte (önceden render edilmiş karolar yakında net görünsün)
+        const has3d = r3.some((t) => t.x > rect.x - M && t.x < rect.x + rect.w + M && t.y > rect.y - M && t.y < rect.y + rect.h + M);
+        const k = has3d ? 2 : hasLand ? ts : 0.35;
         const key = `terrain${n++}`;
         this.textures.addCanvas(key, renderTerrainCanvas(w, k, rect));
         this.add.image(cx, cy, key).setOrigin(0).setScale(1 / k);
@@ -53,6 +60,14 @@ export class MapScene extends Phaser.Scene {
     this.ownTex = this.textures.createCanvas('own', Math.ceil(w.width * this.ownK), Math.ceil(w.height * this.ownK));
     this.add.image(0, 0, 'own').setOrigin(0).setScale(1 / this.ownK);
     this.redrawOwn();
+    this.initBuildings3d();
+    if (r3.length) {
+      // Seviye rozetleri 3D bölgede yalnızca yakınlaşınca belirir (uzakta harita sade kalsın)
+      const xs = r3.map((t) => t.x), ys = r3.map((t) => t.y), P = HEX_SIZE * 1.2;
+      const rect = { x: Math.min(...xs) - P, y: Math.min(...ys) - P, w: Math.max(...xs) - Math.min(...xs) + 2 * P, h: Math.max(...ys) - Math.min(...ys) + 2 * P };
+      this.textures.addCanvas('lv3d', renderLevelBadges3d(w, 2, rect));
+      this.lv3d = this.add.image(rect.x, rect.y, 'lv3d').setOrigin(0).setScale(0.5).setAlpha(0);
+    }
 
     this.flash = this.add.graphics();
     this.sel = this.add.graphics();
@@ -61,9 +76,10 @@ export class MapScene extends Phaser.Scene {
 
     // Şehir adları
     this.labels = w.tiles.filter((t) => t.city).map((t) => {
-      const txt = this.add.text(t.x, t.y + HEX_SIZE * 0.5, t.city.name, {
+      const holy = HOLY.find((h) => h.name === t.city.name);
+      const txt = this.add.text(t.x, t.y + HEX_SIZE * (in3d(t) && this.b3d ? 0.6 : 0.5), holy ? `${holy.icon} ${t.city.name}` : t.city.name, {
         fontFamily: 'Inter, sans-serif', fontSize: t.capitalOf ? '13px' : '11px', fontStyle: t.capitalOf ? 'bold' : '600',
-        color: '#fffaf0', stroke: '#2b1d10', strokeThickness: 3,
+        color: holy ? '#ffe08a' : '#fffaf0', stroke: '#2b1d10', strokeThickness: 3,
       }).setOrigin(0.5, 0).setResolution(2);
       return { txt, t };
     });
@@ -84,7 +100,7 @@ export class MapScene extends Phaser.Scene {
       let parts;
       if (troop) {
         // Ordu numarası küçük bir rozet olarak sayının yanında
-        const cnt = this.add.text(0, -30, '', { fontFamily: 'Inter, sans-serif', fontSize: '10px', fontStyle: 'bold', color: '#fff', backgroundColor: 'rgba(30,20,10,0.8)', padding: { x: 3, y: 1 } }).setOrigin(0.5).setResolution(2);
+        const cnt = this.add.text(0, troop.top, '', { fontFamily: 'Inter, sans-serif', fontSize: '10px', fontStyle: 'bold', color: '#fff', backgroundColor: 'rgba(30,20,10,0.8)', padding: { x: 3, y: 1 } }).setOrigin(0.5).setResolution(2);
         c.add([troop.c, cnt]);
         c.setVisible(false);
         return { c, cnt, troop, roman };
@@ -103,6 +119,7 @@ export class MapScene extends Phaser.Scene {
     this.convoyObjs = new Map();
     this.etaObjs = new Map();
     this.banditObjs = new Map();
+    this.siegeObjs = new Map();
     this.abandonObjs = new Map();
     this.guardG = this.add.graphics();
 
@@ -301,11 +318,13 @@ export class MapScene extends Phaser.Scene {
         txt.setScale(s);
         txt.setVisible(!!t.capitalOf || z > 0.75 || t.city.level >= 7);
       }
+      if (this.lv3d) this.lv3d.setAlpha(Phaser.Math.Clamp((z - 1.7) / 0.6, 0, 1));
       for (const o of this.armyObjs) o.c.setScale(Phaser.Math.Clamp(1.1 / z, 0.7, 1.8));
       for (const o of this.raidObjs.values()) { o.c.setScale(Phaser.Math.Clamp(1.1 / z, 0.7, 1.8)); o.name.setVisible(z > 0.85); }
       for (const o of this.convoyObjs.values()) o.c.setScale(Phaser.Math.Clamp(1.1 / z, 0.7, 1.8));
       for (const o of this.abandonObjs.values()) o.setScale(Phaser.Math.Clamp(1.1 / z, 0.6, 1.6));
       for (const o of this.banditObjs.values()) o.setScale(Phaser.Math.Clamp(1.1 / z, 0.6, 1.6));
+      for (const o of this.siegeObjs.values()) o.setScale(Phaser.Math.Clamp(1.1 / z, 0.6, 1.6));
     }
 
     // Ordular ve rotalar
@@ -370,6 +389,7 @@ export class MapScene extends Phaser.Scene {
     }
     this.drawEtas(tiles);
     this.drawBandits(tiles);
+    this.drawSieges(tiles);
     for (const [id, o] of this.raidObjs) if (!live.has(id)) { o.c.destroy(); this.raidObjs.delete(id); }
 
     // Takviye kafileleri
@@ -439,32 +459,57 @@ export class MapScene extends Phaser.Scene {
   // ---------- Yürüyen ordu görselleri ----------
   // Her devletin şeridi bir sprite sayfası olarak eklenir; komutan ve asker için ayrı yürüme döngüsü
   initMarchArt() {
+    // marchOk[fid] = { key, c: [ilk, son], s: [ilk, son], cf, sf } — komutan ve asker yürüme kareleri
     this.marchOk = {};
     for (const fid of Object.keys(FACTIONS)) {
-      const img = mapImg(`march/${fid}`);
+      // 3D görünümlü şerit (12 kare: 0-7 atlı komutan, 8-11 asker) varsa o, yoksa eski 8 karelik şerit
+      const img3 = mapImg(`march3d/${fid}`), img = img3 || mapImg(`march/${fid}`);
       if (!img) continue;
-      const key = `march_${fid}`;
+      const key = img3 ? `march3d_${fid}` : `march_${fid}`;
+      const m = img3 ? { key, c: [0, 7], s: [8, 11], cf: 10, sf: 8 } : { key, c: [0, 3], s: [4, 7], cf: 6, sf: 7 };
       if (!this.textures.exists(key)) this.textures.addSpriteSheet(key, img, { frameWidth: MARCH_CELL, frameHeight: MARCH_CELL });
-      if (!this.anims.exists(`${key}_c`)) this.anims.create({ key: `${key}_c`, frames: this.anims.generateFrameNumbers(key, { start: 0, end: 3 }), frameRate: 6, repeat: -1 });
-      if (!this.anims.exists(`${key}_s`)) this.anims.create({ key: `${key}_s`, frames: this.anims.generateFrameNumbers(key, { start: 4, end: 7 }), frameRate: 7, repeat: -1 });
-      this.marchOk[fid] = true;
+      if (!this.anims.exists(`${key}_c`)) this.anims.create({ key: `${key}_c`, frames: this.anims.generateFrameNumbers(key, { start: m.c[0], end: m.c[1] }), frameRate: m.cf, repeat: -1 });
+      if (!this.anims.exists(`${key}_s`)) this.anims.create({ key: `${key}_s`, frames: this.anims.generateFrameNumbers(key, { start: m.s[0], end: m.s[1] }), frameRate: m.sf, repeat: -1 });
+      this.marchOk[fid] = m;
     }
   }
+
+  // ---------- 3D bölge yapıları ----------
+  // Şehirler ve kaynak yerleşimleri zemine gömülmez; ayrı görsel olarak çizilir (önde olan sonra çizilir)
+  initBuildings3d() {
+    this.b3d = !!mapImg('map3d/baskent');
+    if (!this.b3d) return;
+    const list = this.world.tiles.filter((t) => in3d(t) && (t.city || t.dep)).sort((a, b) => a.y - b.y);
+    this.buildings3d = list.map((t) => {
+      const a = t.city ? cityArt(t) : depArt(t);
+      if (!mapImg(a.key) && a.alt) a.key = a.alt;
+      const img = mapImg(a.key);
+      if (!img) return null;
+      if (!this.textures.exists(a.key)) this.textures.addImage(a.key, img);
+      // Yapının tabanı altıgenin alt yarısına oturur; yükseklik genişlikten orantılı
+      const im = this.add.image(t.x, t.y + HEX_SIZE * (t.city ? 0.55 : 0.5), a.key).setOrigin(0.5, 1);
+      im.setScale(a.w / img.width);
+      return im;
+    }).filter(Boolean);
+  }
+
   // Komutan + 3 asker; ayak altında devlet renginde halka. Görsel yoksa null (eski daire kullanılır).
   makeTroop(fid, col, edge) {
-    if (!this.marchOk?.[fid]) return null;
-    const key = `march_${fid}`;
+    const m = this.marchOk?.[fid];
+    if (!m) return null;
+    const key = m.key;
     const c = this.add.container(0, 0);
     const base = this.add.ellipse(-8, 2, 40, 12, col, 0.5).setStrokeStyle(1.5, edge, 0.9);
     const body = this.add.container(0, 0);
-    const sprites = FORMATION.map((f, n) => {
-      const sp = this.add.sprite(f.x, f.y, key, f.cmd ? 0 : 4).setOrigin(0.5, 1).setScale(f.s);
-      sp.play({ key: f.cmd ? `${key}_c` : `${key}_s`, startFrame: (n * 2 + 1) % 4 });
+    const sprites = (m.c[1] > 3 ? FORMATION3D : FORMATION).map((f, n) => {
+      const sp = this.add.sprite(f.x, f.y, key, f.cmd ? m.c[0] : m.s[0]).setOrigin(0.5, 1).setScale(f.s);
+      const len = f.cmd ? m.c[1] - m.c[0] + 1 : m.s[1] - m.s[0] + 1;
+      sp.play({ key: f.cmd ? `${key}_c` : `${key}_s`, startFrame: (n * 2 + 1) % len });
       return sp;
     });
     body.add(sprites);
     c.add([base, body]);
-    return { c, body, base, sprites, edge, lastX: null, dir: 1, moving: true };
+    return { c, body, base, sprites, edge, lastX: null, dir: 1, moving: true, top: m.c[1] > 3 ? -50 : -30 };
   }
   // Hareket yönüne göre dön; dururken yürüme döngüsü durur
   stepTroop(t, x, moving) {
@@ -504,7 +549,7 @@ export class MapScene extends Phaser.Scene {
     if (troop) ring.setVisible(false);
     const disc = troop ? troop.c : this.add.circle(0, 0, 10, col).setStrokeStyle(2.5, tierCol);
     const num = this.add.text(0, 0, troop ? '' : '⚔', { fontFamily: 'Inter, sans-serif', fontSize: '11px', fontStyle: 'bold', color: '#fff' }).setOrigin(0.5).setResolution(2);
-    const cnt = this.add.text(0, troop ? -30 : -21, '', { fontFamily: 'Inter, sans-serif', fontSize: '10px', fontStyle: 'bold', color: '#fff', backgroundColor: 'rgba(120,20,10,0.85)', padding: { x: 3, y: 1 } }).setOrigin(0.5).setResolution(2);
+    const cnt = this.add.text(0, troop ? troop.top : -21, '', { fontFamily: 'Inter, sans-serif', fontSize: '10px', fontStyle: 'bold', color: '#fff', backgroundColor: 'rgba(120,20,10,0.85)', padding: { x: 3, y: 1 } }).setOrigin(0.5).setResolution(2);
     const C = COMMANDERS[r.cmd];
     const short = C ? C.name.split(' ').slice(-1)[0] : '';
     const name = this.add.text(0, 17, `${short} · Sv.${r.lv || 1}`, { fontFamily: 'Inter, sans-serif', fontSize: '9px', fontStyle: 'bold', color: '#fff', backgroundColor: hexA(FACTIONS[r.fid].color, 0.85), padding: { x: 3, y: 1 } }).setOrigin(0.5, 0).setResolution(2);
@@ -534,6 +579,22 @@ export class MapScene extends Phaser.Scene {
       }
       const left = Math.max(0, (b[k].until - g.s.t) / g.s.speed);
       txt.setText(z > 1.15 ? `☠ ${b[k].lv} · ${mmss(left)}` : `☠ ${b[k].lv}`);
+    }
+  }
+
+  // Kuşatılan şehirler: sur canı yüzdesi
+  drawSieges(tiles) {
+    const g = this.g, S = g.s.sieges || {}, z = this.cameras.main.zoom;
+    for (const [k, o] of this.siegeObjs) if (!S[k]) { o.destroy(); this.siegeObjs.delete(k); }
+    for (const k of Object.keys(S)) {
+      let txt = this.siegeObjs.get(k);
+      if (!txt) {
+        const t = tiles[+k];
+        txt = this.add.text(t.x, t.y + HEX_SIZE * 0.42, '', { fontFamily: 'Inter, sans-serif', fontSize: '10px', fontStyle: 'bold', color: '#fff', backgroundColor: 'rgba(120,80,30,0.92)', padding: { x: 4, y: 1 } }).setOrigin(0.5).setResolution(2).setDepth(4);
+        txt.setScale(Phaser.Math.Clamp(1.1 / z, 0.6, 1.6));
+        this.siegeObjs.set(k, txt);
+      }
+      txt.setText(`🧱 ${Math.max(0, Math.ceil((100 * S[k].hp) / S[k].max))}%`);
     }
   }
 

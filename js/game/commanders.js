@@ -6,7 +6,7 @@ import { gearLines } from '../data/gear.js';
 import { mkArmy, ROMAN } from './game.js';
 import { COMMANDERS, TIERS, FACTION_SIDE, CMD_MAX_LEVEL, starterCommander, coreMult, coreStats, CORE2, xpToNext, ITEMS_PER_RESPECT, MAX_RESPECT, respectOf, RESPECT_NAMES } from '../data/commanders.js';
 import { MAX_RANK, BRANCHES, subReq, talentPoints, talentNodes, autoTalents, respecCost, tierK } from '../data/talents.js';
-import { CORE, CORE_ORDER } from '../data/commanders.js';
+import { CORE, CORE_ORDER, ROLES } from '../data/commanders.js';
 import { PLAYER_CORE, corePoints, GUARD, GUARD_MAX, TALENT_STAT, TALENT_CHANCE, ACADEMY, ACAD_ORDER, ACAD_MAX, acadCost, acadSaray } from '../data/academy.js';
 
 export function initCommanders(s) {
@@ -104,8 +104,11 @@ export const CommanderMixin = {
       e.wounded += this.cmdGuard(a.cmd);
       const A = this.acadEff();
       e.wounded += A.wounded; e.xp += A.xp;
-      e.atk.all *= A.atk; e.hp.all *= A.hp; e.enemyDef *= A.enemyDef;
+      e.atk.all *= A.atk * (this.hasSeal?.('cihangir') ? 1.05 : 1); e.hp.all *= A.hp; e.enemyDef *= A.enemyDef;
     }
+    // Uzmanlık (rol): sabit bonus
+    const R = ROLES[d.role || 'denge'];
+    if (R?.bonus) mergeEff(e, R.bonus, R.name);
     for (const sk of d.skills) mergeEff(e, sk.eff, sk.name);
     // Teçhizat (oyuncu komutanları): silah, zırh, başlık, değerli emanet
     if (player && this.cmdGear) for (const it of Object.values(this.cmdGear(a.cmd))) mergeEff(e, it.eff || {}, it.name);
@@ -134,8 +137,10 @@ export const CommanderMixin = {
       const parts = ACAD_ORDER.filter((x) => this.acadRank(x)).map((x) => `${ACADEMY[x].name} Kd. ${this.acadRank(x)}`);
       if (parts.length) items.push({ kind: 'skill', name: '🏛️ Harp Akademisi', text: parts.join(' · ') });
     }
+    const R = ROLES[d.role || 'denge'];
+    if (R?.desc) items.push({ kind: 'skill', name: `Uzmanlık: ${R.name}`, text: R.desc });
     for (const sk of d.skills) items.push({ kind: 'skill', name: sk.name, text: sk.desc });
-    if (player && this.cmdGear) for (const it of Object.values(this.cmdGear(a.cmd))) items.push({ kind: 'gear', name: `${it.icon} ${it.name}`, text: gearLines(it).join(' · '), chance: !!it.eff?.proc });
+    if (player && this.cmdGear) for (const it of Object.values(this.cmdGear(a.cmd))) items.push({ kind: 'gear', name: `${it.icon} ${it.name}${it.lv ? ` +${it.lv}` : ''}`, text: gearLines(it).join(' · '), chance: !!it.eff?.proc });
     const tal = a.fid ? autoTalents(a.cmd, lv) : this.cmdTalents(a.cmd);
     const open = a.fid ? MAX_RESPECT : this.cmdRespect(a.cmd);
     for (const t of talentNodes(a.cmd)) {
@@ -161,7 +166,7 @@ export const CommanderMixin = {
     return r;
   },
   // Sevk: hareket hakkı daha hızlı yenilenir
-  apRegen(id) { const d = this.cmdDef(id); return d ? AP_REGEN / (1 + this.cmdCore(id).spd * CORE2.ap) : AP_REGEN; },
+  apRegen(id) { const d = this.cmdDef(id); return d ? AP_REGEN / (1 + this.cmdCore(id).spd * CORE2.ap) / (this.hasSeal?.('divan') ? 1.25 : 1) : AP_REGEN; },
   // Liderlik: komutanın orduya kattığı ek kapasite
   cmdCapBonus(id) { const d = id && this.cmdDef(id); return d ? this.cmdCore(id).lead * CORE2.cap : 0; },
   apOf(id) { return id ? this.apRec(id).v : 0; },

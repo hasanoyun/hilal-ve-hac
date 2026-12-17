@@ -1,6 +1,6 @@
 // Komutan teçhizatı: envanter, takma/çıkarma, satış ve sandıktan düşme. Game sınıfına karışım olarak eklenir.
-// Durum: s.gear = { inv: [{ u: benzersiz no, id: eşya }], eq: { komutan: { yuva: u } }, next }
-import { GEAR, GEAR_BY_ID, GEAR_DROP, GEAR_SELL, GEAR_SLOT_ORDER } from '../data/gear.js';
+// Durum: s.gear = { inv: [{ u: benzersiz no, id: eşya, lv: güçlendirme 0-5 }], eq: { komutan: { yuva: u } }, next }
+import { GEAR, GEAR_BY_ID, GEAR_DROP, GEAR_SELL, GEAR_SLOT_ORDER, GEAR_MAX_LV, gearUpCost, scaleGear } from '../data/gear.js';
 
 export function initGear(s) {
   s.gear ||= { inv: [], eq: {}, next: 1 };
@@ -23,9 +23,34 @@ export const GearMixin = {
       const u = slots[s];
       if (u == null) continue;
       const inst = st.inv.find((x) => x.u === u);
-      if (inst && GEAR_BY_ID[inst.id]) out[s] = { ...GEAR_BY_ID[inst.id], u };
+      if (inst && GEAR_BY_ID[inst.id]) out[s] = this.gearItem(inst);
     }
     return out;
+  },
+  // Envanterdeki bir örneğin (güçlendirilmiş) tanımı
+  gearItem(inst) { return { ...scaleGear(GEAR_BY_ID[inst.id], inst.lv || 0), u: inst.u }; },
+  gearSellValue(inst) { return Math.round(GEAR_SELL[GEAR_BY_ID[inst.id].tier] * (1 + 0.4 * (inst.lv || 0))); },
+  gearUpCheck(u) {
+    const inst = this.gearState().inv.find((x) => x.u === u);
+    if (!inst) return 'Eşya yok';
+    const lv = inst.lv || 0;
+    if (lv >= GEAR_MAX_LV) return 'Azami güç (+5)';
+    const c = gearUpCost(GEAR_BY_ID[inst.id].tier, lv);
+    for (const [k, v] of Object.entries(c)) if (this.s.res[k] < v) return `Yetersiz ${k === 'gold' ? 'altın' : 'demir'}`;
+    const who = this.gearWearer(u), a = who && this.cmdArmy(who);
+    if (a && a.state === 'out') return 'Komutan yolda';
+    return null;
+  },
+  gearUp(u) {
+    const e = this.gearUpCheck(u);
+    if (e) return e;
+    const inst = this.gearState().inv.find((x) => x.u === u), def = GEAR_BY_ID[inst.id];
+    const c = gearUpCost(def.tier, inst.lv || 0);
+    for (const [k, v] of Object.entries(c)) this.s.res[k] -= v;
+    inst.lv = (inst.lv || 0) + 1;
+    this.log(`⚒️ ${def.name} +${inst.lv} oldu.`, 'info');
+    this.emit('change');
+    return null;
   },
   // Teçhizatın temel özellik puanları
   gearCore(cmd) {
@@ -72,10 +97,10 @@ export const GearMixin = {
     const st = this.gearState(), inst = st.inv.find((x) => x.u === u);
     if (!inst) return 'Eşya yok';
     if (this.gearWearer(u)) return 'Önce komutandan çıkar';
-    const def = GEAR_BY_ID[inst.id];
+    const def = GEAR_BY_ID[inst.id], val = this.gearSellValue(inst);
     st.inv = st.inv.filter((x) => x !== inst);
-    this.s.res.gold += GEAR_SELL[def.tier];
-    this.log(`🪙 ${def.name} eritildi: +${GEAR_SELL[def.tier]} altın.`, 'info');
+    this.s.res.gold += val;
+    this.log(`🪙 ${def.name} eritildi: +${val} altın.`, 'info');
     this.emit('change');
     return null;
   },

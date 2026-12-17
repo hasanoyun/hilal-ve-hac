@@ -9,7 +9,7 @@ import {
 } from '../data/meta.js';
 import { COMMANDERS, TIERS, AP_MAX, ITEMS_PER_RESPECT, MAX_RESPECT, respectOf, RESPECT_NAMES } from '../data/commanders.js';
 import { RES, RES_INFO } from '../data/terrain.js';
-import { ico } from './icons.js';
+import { ico, deEmoji } from './icons.js';
 import { art, itemKey, chestIco } from './art.js';
 import { askConfirm } from './confirm.js';
 import { sfx } from './sfx.js';
@@ -129,7 +129,7 @@ export const HudMeta = {
     if (g.shieldLeft() > 0) parts.push(`<span class="chip shield" title="Barış Bayrağı: ${fmtTime(g.shieldLeft())}">🏳️ ${fmtTime(g.shieldLeft()).split(' ').slice(0, 2).join(' ')}</span>`);
     if (g.eventActive()) parts.push(`<button class="chip event ${g.happyHour() ? 'happy' : ''}" data-mopen="season" title="${EVENT.name}">🏰${g.happyHour() ? ' Şan ×2' : ''}</button>`);
     const html = parts.join('');
-    if (el.innerHTML !== html) el.innerHTML = html;
+    if (this.lastMeta !== html) { this.lastMeta = html; el.innerHTML = deEmoji(html); }
     // Zafer Yolu rozeti: sandık + ücretsiz sandık + günlük ödül
     const nch = g.s.pass.chests.length + (g.s.meta.free.n || 0) + (g.dailyReady() ? 1 : 0), sb = $('#season-badge');
     sb.classList.toggle('hidden', !nch);

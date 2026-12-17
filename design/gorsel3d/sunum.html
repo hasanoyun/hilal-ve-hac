@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Görsel yenileme önerisi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4efe4;--ink:#231c14;--mut:#6d6253;--card:#fffaf0;--line:#d9ccb3;--em:#11705a;--tq:#1f9a9a;--gold:#b8862e;--red:#a3362a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Cinzel,Georgia,serif;line-height:1.1;margin:0 0 .4em}
+h1{font-size:clamp(30px,4.5vw,48px)}h2{font-size:clamp(24px,3vw,34px)}h3{font-size:19px}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{background:#1d2a24 url('ornek/astra/harita_astra.png') center/cover;color:#fff;position:relative}
+.hero::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(15,22,18,.92) 0%,rgba(15,22,18,.7) 45%,rgba(15,22,18,.1) 100%)}
+.hero .wrap{position:relative;min-height:min(62vh,520px);display:flex;flex-direction:column;justify-content:center}
+.hero p{max-width:560px;font-size:17px;color:#e9e3d6}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.chip{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);padding:6px 12px;border-radius:99px;font-size:14px}
+.alt{background:#ebe3d2}
+.dark{background:#1b231f;color:#ece6da}.dark .mut{color:#b5ad9d}
+.mut{color:var(--mut)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px}
+figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.dark figure{background:#252f2a;border-color:#3a463f}
+figure img{display:block;width:100%;height:auto}
+figcaption{padding:12px 14px;font-size:15px}
+.score{display:grid;gap:6px;margin-top:8px}
+.row{display:grid;grid-template-columns:9em 1fr 2.2em;align-items:center;gap:8px;font-size:14px}
+.bar{height:8px;background:#e3d8c2;border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:var(--em)}
+.bar.g i{background:#8a7a5e}
+.win{display:inline-block;background:var(--em);color:#fff;font-size:13px;padding:2px 10px;border-radius:99px;margin-left:6px;vertical-align:middle}
+.cmp{position:relative;aspect-ratio:812/375;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#000;touch-action:none;user-select:none}
+.cmp img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cmp .top{clip-path:inset(0 0 0 var(--x,50%))}
+.cmp .hand{position:absolute;top:0;bottom:0;left:var(--x,50%);width:3px;background:#fff;box-shadow:0 0 8px #0008}
+.cmp .hand::after{content:"⇆";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#fff;color:#222;border-radius:50%;width:36px;height:36px;display:grid;place-items:center;font-size:18px}
+.tag{position:absolute;top:10px;padding:3px 10px;border-radius:6px;font-size:13px;font-weight:600;background:#000a;color:#fff}
+.tag.l{left:10px}.tag.r{right:10px}
+canvas{display:block;width:100%;height:auto;background:#cdbf98}
+.stage{border-radius:14px;overflow:hidden;border:1px solid var(--line)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px;background:var(--card);align-items:center;font-size:14px}
+.dark .ctl{background:#252f2a}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+button.on{background:var(--em);color:#fff;border-color:var(--em)}
+button:focus-visible{outline:3px solid var(--tq);outline-offset:2px}
+.frames{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;padding:8px;background:var(--card)}
+.frames canvas{background:transparent}
+ul.list{padding-left:1.2em;margin:.4em 0}ul.list li{margin:.3em 0}
+.decide{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}
+.decide div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.decide b{display:block;font-family:Cinzel,serif;font-size:17px;margin-bottom:4px;color:var(--em)}
+.miss{padding:40px 16px;text-align:center;color:var(--mut);font-size:15px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+
+<section class="band hero"><div class="wrap">
+  <h1>3D görünümlü yeni görseller: ilk örnekler</h1>
+  <p>Gemini 4 Carbon, ChatGPT Astra 6.3 ve Claude ortak bir stil kararı verdi. Aynı istemle iki model örnek üretti, sonra çapraz değerlendirildi. <b>Henüz oyuna hiçbir şey uygulanmadı.</b></p>
+  <div class="chips"><span class="chip">Önceden render edilmiş 2.5D</span><span class="chip">Nesneler 60° kamera</span><span class="chip">Sol üstten ışık</span><span class="chip">Kontursuz, 3D minyatür</span><span class="chip">Önce Selçuklu bölgesi</span></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Harita: eski ve yeni</h2>
+  <p class="mut">Çizgiyi sürükle. Sağdaki yeni görünüm Astra'nın 812×375 telefon ekranı taslağı; arayüz yerleşimi kabaca korunmuştur, birebir oyun ekranı değildir.</p>
+  <div class="cmp" id="cmp">
+    <img src="ref/02_harita_yakin.png" alt="Mevcut oyun haritası">
+    <img class="top" src="ornek/astra/harita_astra.png" alt="Yeni stilde harita taslağı">
+    <span class="tag l">Şimdiki</span><span class="tag r">Yeni öneri</span>
+    <div class="hand"></div>
+  </div>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+  <h2>Ana stil sayfası: iki model, aynı istem</h2>
+  <p class="mut">Gemini görsel hakem olarak ikisini puanladı ve Astra'nınkini ana referans seçti. Gemini'nin kendi ürettiği sayfa konturlu, masa oyunu tabanlı ve komutanı ters yöne bakıyor.</p>
+  <div class="grid2">
+    <figure><img src="ornek/astra/stil_astra.png" alt="Astra stil sayfası"><figcaption><b>Astra 6.3</b><span class="win">Seçilen</span>
+      <div class="score" id="sA"></div></figcaption></figure>
+    <figure><img src="ornek/gemini/stil_gemini.jpg" alt="Gemini stil sayfası"><figcaption><b>Gemini · Nano Banana 3</b>
+      <div class="score" id="sG"></div></figcaption></figure>
+  </div>
+  <h3 style="margin-top:28px">Düzeltilmiş sürüm (v2)</h3>
+  <p class="mut">Gemini'nin bulduğu 6 kusur Astra'ya düzelttirildi: tek kamera açısı, bina altı çim adacıkları kaldırıldı, kiremit çatı yerine düz dam, Selçuklu kalesi, raylı maden vagonu yerine öküz arabası, pelerin yerine kaftan, yay ve sadak, çalışan mancınık mekaniği.</p>
+  <figure id="v2fig"><img src="ornek/v2/stil_v2.png" alt="Düzeltilmiş stil sayfası" onerror="this.closest('figure').innerHTML='<div class=miss>v2 henüz üretiliyor.</div>'"></figure>
+</div></section>
+
+<section class="band dark"><div class="wrap">
+  <h2>Animasyon: aynı yöntemle</h2>
+  <p class="mut">Her animasyon onaylı stil sayfası referans verilerek tek görselde 4×2 kare olarak üretildi. Kareler kesilip magenta fon silindi ve burada oyundaki gibi oynatılıyor. Toz ve kıvılcım üretilmedi, oyunda Phaser parçacığıyla eklenecek.</p>
+  <div class="grid2">
+    <div class="stage">
+      <canvas id="cvA" width="640" height="360"></canvas>
+      <div class="ctl"><b>Atlı komutan · 8 kare</b>
+        <button data-fps="6">Yavaş</button><button data-fps="10" class="on">10 FPS</button><button data-fps="14">Hızlı</button>
+        <button id="march">Haritada yürüt</button></div>
+      <div class="frames" id="frA"></div>
+    </div>
+    <div class="stage">
+      <canvas id="cvB" width="640" height="360"></canvas>
+      <div class="ctl"><b>Mızraklı piyade</b>
+        <button id="pWalk" class="on">Yürüyüş</button><button id="pAtk">Saldırı</button></div>
+      <div class="frames" id="frB"></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Kuşatma: parçalı mancınık ve sur hasarı</h2>
+  <p class="mut">Mancınık gövde, kol, taş ve toz olarak ayrı parçalar halinde üretildi. Kolun dönüşü ve taşın yayı kodla yapıldığı için titreme olmuyor. Sur oyundaki kuşatma yüzdesine göre üç duruma geçer.</p>
+  <div class="stage">
+    <canvas id="cvS" width="960" height="420"></canvas>
+    <div class="ctl"><button id="fire" class="on">Ateş et</button><span class="mut" id="wallTxt">Sur: %100</span><button id="resetW">Suru onar</button></div>
+  </div>
+  <figure style="margin-top:16px"><img src="ornek/kusatma/kusatma_parcalar.png" alt="Kuşatma parça sayfası" onerror="this.closest('figure').innerHTML='<div class=miss>Kuşatma parçaları henüz üretiliyor.</div>'"><figcaption class="mut">Ham parça sayfası (magenta fon kodla siliniyor).</figcaption></figure>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+  <h2>Gemini'nin uyardığı riskler</h2>
+  <div class="grid2">
+    <ul class="list">
+      <li><b>Dikey alan dar:</b> 812×375 ekranda 60° yüksek binalar kuzeydeki komşu hex'in bir kısmını kapatabilir. Bina yüksekliği hex'in en fazla 1,25 katı olmalı.</li>
+      <li><b>Bej üstüne bej:</b> kum rengi kaleler bozkırda kaybolabilir. Arazi %30 soluk tutulacak, binalara hafif kenar ışığı verilecek.</li>
+      <li><b>Kaydırırken titreme:</b> ince taş derzleri küçük boyutta kumlanır. Üretimden sonra küçültmede hafif yumuşatma yapılacak.</li>
+    </ul>
+    <ul class="list">
+      <li><b>Takım rengi:</b> 24–38 pt'lik askerde devlet yalnız sancak ve kalkanla ayırt edilir. Sancak ve kalkan beyaz üretilip oyunda boyanacak.</li>
+      <li><b>Hex kenarları:</b> kıyı ve dağ karoları kenarda keskin kesilirse yama görünümü çıkar. Arazi tek parça harita dokusu olarak işlenecek.</li>
+      <li><b>Gölgeler:</b> sağ alta düşen gölge komşu hex'teki birimi karartmamalı. Gölge kısa ve %30 opak kalacak.</li>
+    </ul>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Onaylarsan sıradaki adımlar</h2>
+  <div class="decide">
+    <div><b>1 · Selçuklu bölgesi</b>Arazi dokusu, Konya ve çevresindeki 8 şehir, 3 yerleşim türü yeni stile geçer. Diğer devletler eski görünümde kalır.</div>
+    <div><b>2 · Ordu animasyonu</b>Haritada yürüyen orduya 8 karelik atlı komutan ve piyade eklenir. Devlet rengi sancağa uygulanır.</div>
+    <div><b>3 · Kuşatma ve savaş</b>Mancınık atışı, sur hasar durumları ve 2,7 sn'lik savaş anı haritada oynar. İstersen atlanabilir.</div>
+  </div>
+  <p class="mut" style="margin-top:18px">Tüm dosyalar: design/gorsel3d/ (kararlar KARAR.md, istemler prompt_*.txt, model cevapları *_cevap*.md).</p>
+</div></section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+// skorlar
+const crit=['3D hacim','İsteme uyum','Tarihî doğruluk','Okunabilirlik','Oyuna aktarım'];
+const sc={sA:[9,7,6,6,7],sG:[5,3,6,7,5]};
+for(const id in sc){$('#'+id).innerHTML=crit.map((c,i)=>`<div class="row"><span>${c}</span><span class="bar${id=='sG'?' g':''}"><i style="width:${sc[id][i]*10}%"></i></span><b>${sc[id][i]}</b></div>`).join('')}
+// karşılaştırma
+const cmp=$('#cmp');
+const mv=e=>{const r=cmp.getBoundingClientRect();const x=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width));cmp.style.setProperty('--x',x*100+'%')};
+let drag=false;cmp.addEventListener('pointerdown',e=>{drag=true;cmp.setPointerCapture(e.pointerId);mv(e)});
+cmp.addEventListener('pointermove',e=>drag&&mv(e));cmp.addEventListener('pointerup',()=>drag=false);
+
+const load=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src});
+// magenta sil, hücre bbox'ı bul
+function keyed(img,sx,sy,sw,sh){
+  const c=document.createElement('canvas');c.width=sw;c.height=sh;const x=c.getContext('2d');
+  x.drawImage(img,sx,sy,sw,sh,0,0,sw,sh);const d=x.getImageData(0,0,sw,sh),p=d.data;
+  let x0=sw,y0=sh,x1=0,y1=0;
+  for(let i=0;i<p.length;i+=4){const r=p[i],g=p[i+1],b=p[i+2];
+    const m=r>150&&b>150&&g<110&&Math.abs(r-b)<90;
+    if(m){p[i+3]=0}else{ if(r>120&&b>120&&g<r-60&&g<b-60){p[i+3]=90;p[i]=p[i+2]=Math.min(r,b,170)} const k=i/4,X=k%sw,Y=(k/sw)|0; if(p[i+3]>200){if(X<x0)x0=X;if(Y<y0)y0=Y;if(X>x1)x1=X;if(Y>y1)y1=Y}}}
+  x.putImageData(d,0,0);return {c,bb:[x0,y0,x1,y1]};
+}
+function sheet(img,cols,rows){const w=img.width/cols,h=img.height/rows,out=[];for(let r=0;r<rows;r++)for(let q=0;q<cols;q++)out.push(keyed(img,Math.round(q*w),Math.round(r*h),Math.round(w),Math.round(h)));return out}
+function thumbs(el,fr){el.innerHTML='';fr.forEach(f=>{const c=document.createElement('canvas');c.width=f.c.width;c.height=f.c.height;c.getContext('2d').drawImage(f.c,0,0);el.appendChild(c)})}
+let ground=null;
+load('ornek/astra/stil_astra.png').then(i=>{ground=i}).catch(()=>{});
+function drawGround(x,w,h,off){
+  if(!ground){x.fillStyle='#b9a86e';x.fillRect(0,0,w,h);return}
+  // stil sayfasındaki bozkır hex dokusunu döşe
+  const s=150,sx=135,sy=40;x.fillStyle='#bba66b';x.fillRect(0,0,w,h);
+  for(let yy=-s;yy<h+s;yy+=s*0.9)for(let xx=-s-((off||0)%s);xx<w+s;xx+=s)x.drawImage(ground,sx,sy,130,130,xx,yy,s,s);
+  const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,'rgba(255,240,200,.15)');g.addColorStop(1,'rgba(40,50,70,.25)');x.fillStyle=g;x.fillRect(0,0,w,h);
+}
+function shadow(x,cx,cy,rw){x.save();x.fillStyle='rgba(40,50,72,.32)';x.beginPath();x.ellipse(cx+rw*.12,cy,rw,rw*.28,0,0,7);x.fill();x.restore()}
+
+// komutan
+let fA=[],fps=10,marchOn=false;
+load('ornek/astra/yuruyus_astra.png').then(img=>{fA=sheet(img,4,2);thumbs($('#frA'),fA)}).catch(()=>{$('#frA').innerHTML='<div class=miss>yok</div>'});
+document.querySelectorAll('[data-fps]').forEach(b=>b.onclick=()=>{fps=+b.dataset.fps;document.querySelectorAll('[data-fps]').forEach(o=>o.classList.toggle('on',o==b))});
+$('#march').onclick=e=>{marchOn=!marchOn;e.target.classList.toggle('on',marchOn)};
+// piyade
+let fB=[],pMode=0;
+load('ornek/piyade/piyade_saldiri.png').then(img=>{fB=sheet(img,4,2);thumbs($('#frB'),fB)}).catch(()=>{$('#frB').innerHTML='<div class=miss>Piyade karesi henüz üretiliyor.</div>'});
+$('#pWalk').onclick=()=>{pMode=0;$('#pWalk').classList.add('on');$('#pAtk').classList.remove('on')};
+$('#pAtk').onclick=()=>{pMode=1;$('#pAtk').classList.add('on');$('#pWalk').classList.remove('on')};
+
+function drawFrame(x,f,cx,base,hgt,flip){
+  const [x0,y0,x1,y1]=f.bb,bw=x1-x0,bh=y1-y0;const k=hgt/bh;
+  x.save();x.translate(cx,base);if(flip)x.scale(-1,1);
+  x.drawImage(f.c,x0,y0,bw,bh,-bw*k/2,-bh*k,bw*k,bh*k);x.restore();
+}
+// referans: tüm karelerde aynı ölçek için ortak yükseklik
+function common(fr){let m=0;fr.forEach(f=>m=Math.max(m,f.bb[3]-f.bb[1]));return m}
+
+// kuşatma
+let parts=null,wallHP=100,shot=null;
+load('ornek/kusatma/kusatma_parcalar.png').then(img=>{
+  // satır 1 parçaları boşluklara göre kesilir, satır 2: 3 sur
+  const W=img.width,h=img.height/2,cut=[0,.28,.6,.72,1],top=[],bot=[];
+  for(let q=0;q<4;q++)top.push(keyed(img,Math.round(cut[q]*W),0,Math.round((cut[q+1]-cut[q])*W),Math.round(h)));
+  for(let q=0;q<3;q++)bot.push(keyed(img,Math.round(q*W/3),Math.round(h),Math.round(W/3),Math.round(h)));
+  parts={base:top[0],arm:top[1],rock:top[2],dust:top[3],walls:bot};
+}).catch(()=>{});
+$('#fire').onclick=()=>{if(!shot)shot={t:0}};
+$('#resetW').onclick=()=>{wallHP=100;$('#wallTxt').textContent='Sur: %100'};
+const crop=(x,f,dx,dy,dw,dh,rot,ax,ay)=>{const [x0,y0,x1,y1]=f.bb,bw=x1-x0,bh=y1-y0;x.save();x.translate(dx,dy);if(rot)x.rotate(rot);x.drawImage(f.c,x0,y0,bw,bh,-dw*(ax??.5),-dh*(ay??1),dw,dh);x.restore()};
+
+let last=0,acc=0,iA=0,iB=0,accB=0,off=0;
+const cA=$('#cvA').getContext('2d'),cB=$('#cvB').getContext('2d'),cS=$('#cvS').getContext('2d');
+function loop(t){
+  const dt=Math.min(.05,(t-last)/1000||0);last=t;
+  acc+=dt;if(acc>1/fps){acc=0;iA=(iA+1)%8}
+  accB+=dt;if(accB>1/10){accB=0;iB=(iB+1)%4}
+  if(marchOn)off+=dt*38;
+  // A
+  drawGround(cA,640,360,off);
+  if(fA.length){const H=common(fA);const f=fA[iA];const hh=250;shadow(cA,320,318,70);drawFrame(cA,f,320,322,hh*(f.bb[3]-f.bb[1])/H)}
+  // B
+  drawGround(cB,640,360,0);
+  if(fB.length){const fr=fB.slice(pMode*4,pMode*4+4);const H=common(fB);const f=fr[iB];shadow(cB,320,325,48);drawFrame(cB,f,320,328,270*(f.bb[3]-f.bb[1])/H)}
+  // S
+  drawGround(cS,960,420,0);
+  if(parts){
+    const w=parts.walls[wallHP>60?0:wallHP>0?1:2];shadow(cS,740,370,150);crop(cS,w,740,378,330,290);
+    // mancınık: parçalar aynı ölçekte üretildi, ortak k ile birleştir
+    const k=0.62,B=parts.base,A=parts.arm,bb=B.bb,ab=A.bb;
+    const bw=(bb[2]-bb[0])*k,bh=(bb[3]-bb[1])*k,bx=200-bw/2,by=385-bh;
+    shadow(cS,200,380,bw*.48);
+    // eksen: gövdede (0.57,0.09), kolda (0.80,0.13) — bbox oranı
+    const ax=bx+bw*.57,ay=by+bh*.09,pw=(ab[2]-ab[0])*k,ph=(ab[3]-ab[1])*k,px=pw*.80,py=ph*.13;
+    let a=0;
+    if(shot){shot.t+=dt;const T=shot.t;a=T<0.35?T/0.35*2.3:2.3-Math.min(1,(T-0.35)/1.2)*2.3}
+    cS.drawImage(B.c,bb[0],bb[1],bb[2]-bb[0],bb[3]-bb[1],bx,by,bw,bh);
+    cS.save();cS.translate(ax,ay);cS.rotate(a);cS.drawImage(A.c,ab[0],ab[1],ab[2]-ab[0],ab[3]-ab[1],-px,-py,pw,ph);cS.restore();
+    if(shot){const T=shot.t-0.3;
+      if(T>0&&T<1.1){const u=T/1.1,x0=ax+60,y0=ay-110,x1=690,y1=250;const X=x0+(x1-x0)*u,Y=y0+(y1-y0)*u-220*u*(1-u)*1.4;crop(cS,parts.rock,X,Y,30,30,u*9,.5,.5)}
+      if(T>=1.1&&T<1.9){const u=(T-1.1)/0.8;cS.globalAlpha=1-u;crop(cS,parts.dust,700,300,170+120*u,150+90*u,0,.5,.6);cS.globalAlpha=1;
+        if(!shot.hit){shot.hit=1;wallHP=Math.max(0,wallHP-34);$('#wallTxt').textContent='Sur: %'+wallHP}}
+      if(T>=1.9)shot=null;}
+  }else{cS.fillStyle='#0006';cS.font='18px Inter';cS.fillText('Kuşatma parçaları henüz üretiliyor…',30,40)}
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

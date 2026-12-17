@@ -5,6 +5,21 @@ import { FACTIONS } from '../data/factions.js';
 import { RIVERS_PX, rand01 } from '../game/world.js';
 import * as G from '../data/geo.js';
 import { mapImg } from '../ui/art.js';
+import { in3d } from '../data/region3d.js';
+
+// 3D bölgede altıgenin karo görseli (her arazinin 3 çeşidi; çeşit altıgene göre sabit)
+// Doğa seviyesi arttıkça coğrafi işaret büyür: 1 sade · 3 zenginleşir · 5 belirgin · 15/25/50 anıtsal işaret
+// (kurgan, göl, peribacası, karlı dev zirve, vaha…). Şehir ve kaynak yatağının zemini sade (Sv. 1) karodur.
+function tile3d(t) {
+  if (!in3d(t)) return null;
+  const r = rand01(t.col, t.row, 41), lv = t.city || t.dep ? 1 : t.level;
+  const key = lv >= 15 ? `${t.terrain}_l${lv >= 50 ? 50 : lv >= 25 ? 25 : 15}`
+    : lv >= 3 ? `${t.terrain}_l${lv >= 5 ? 5 : 3}_${1 + Math.floor(r * 2)}`
+      : `${t.terrain}_${1 + Math.floor(r * 3)}`;
+  // Anıtsal seviyelerin ikinci çeşidi (varsa) yarı yarıya kullanılır; aynı işaret yan yana tekrarlanmasın
+  const alt = lv >= 15 && r < 0.5 && mapImg(`terrain3d/${key}_b`);
+  return alt || mapImg(`terrain3d/${key}`) || mapImg(`terrain3d/${t.terrain}_${1 + Math.floor(r * 3)}`);
+}
 
 function rgb(hex) {
   const n = parseInt(hex.slice(1), 16);
@@ -101,6 +116,16 @@ export function renderTerrainCanvas(world, scale = 2, rect = { x: 0, y: 0, w: wo
     ctx.beginPath(); hexPath(ctx, t.x, t.y, HEX_SIZE + 0.6); ctx.fill();
     // Arazi dokusu (görsel varsa): altıgene kırpılır; tekrar göze batmasın diye rastgele çevrilir ve kaydırılır
     // Seviye görseli (levelKey): boş arazide doğanın yoğunluğu, kaynak yatağında yerleşim.
+    const t3 = tile3d(t);
+    if (t3) {
+      // Önceden render edilmiş altıgen karo: altıgeni tam kaplar (komşularla boşluk kalmasın diye biraz taşar)
+      const hw = HEX_SIZE * Math.sqrt(3) * 1.04, hh = HEX_SIZE * 2 * 1.04;
+      ctx.save();
+      ctx.beginPath(); hexPath(ctx, t.x, t.y, HEX_SIZE + 0.6); ctx.clip();
+      ctx.drawImage(t3, t.x - hw / 2, t.y - hh / 2, hw, hh);
+      ctx.restore();
+      continue;
+    }
     const lvImg = t.terrain !== 'su' ? mapImg(levelKey(t)) : null;
     const img = lvImg || mapImg(`terrain/${t.terrain}`);
     if (img) {
@@ -147,7 +172,7 @@ export function renderTerrainCanvas(world, scale = 2, rect = { x: 0, y: 0, w: wo
 
   // Süslemeler
   for (const t of vis) {
-    if (t.city || mapImg(levelKey(t)) || (mapImg(`terrain/${t.terrain}`) && t.terrain !== 'dag')) continue; // görselli arazide çizim süslemesi yok (dağ zirveleri okunurluk için kalır)
+    if (t.city || tile3d(t) || mapImg(levelKey(t)) || (mapImg(`terrain/${t.terrain}`) && t.terrain !== 'dag')) continue; // görselli arazide çizim süslemesi yok (dağ zirveleri okunurluk için kalır)
     const r = (k) => rand01(t.col, t.row, 20 + k) - 0.5;
     const { x, y } = t;
     switch (t.terrain) {
@@ -231,13 +256,13 @@ export function renderTerrainCanvas(world, scale = 2, rect = { x: 0, y: 0, w: wo
   const LV_COL = { 1: '#b8ad94', 3: '#c9b98f', 5: '#d8c27a', 15: '#e3b54a', 25: '#e89b3a', 50: '#e5673a' };
   for (const t of vis) {
     if (t.city || t.terrain === 'su' || !LV_COL[t.level]) continue;
-    const img = !mapImg(levelKey(t)) && LV_ICON[t.level] && mapImg(`map/lv${t.level}`);
+    const img = !tile3d(t) && !mapImg(levelKey(t)) && LV_ICON[t.level] && mapImg(`map/lv${t.level}`);
     if (img) {
       const s = t.dep ? Math.min(LV_ICON[t.level], 17) : LV_ICON[t.level];
       const h = (s * img.height) / img.width, base = t.y + (t.dep ? -1 : 3);
       ctx.drawImage(img, t.x - s / 2, base - h, s, h);
     }
-    if (!t.dep) {
+    if (!t.dep && !tile3d(t)) { // 3D bölgede rozetler ayrı katmanda (yalnız yakınlaşınca görünür)
       const txt = String(t.level), w = txt.length > 1 ? 11 : 8, y = t.y + HEX_SIZE * 0.52;
       ctx.fillStyle = 'rgba(25,16,8,0.72)';
       ctx.beginPath(); ctx.roundRect(t.x - w / 2, y - 3.6, w, 7.2, 3.6); ctx.fill();
@@ -251,7 +276,7 @@ export function renderTerrainCanvas(world, scale = 2, rect = { x: 0, y: 0, w: wo
   // Şehir simgeleri: seviye büyüdükçe kale büyür (25 · 50 · 200 · başkent 300)
   const CITY_SIZE = { 25: 21, 50: 26, 200: 31, 300: 35 };
   for (const t of vis) {
-    if (!t.city) continue;
+    if (!t.city || (tile3d(t) && mapImg('map3d/baskent'))) continue; // 3D bölgede yapılar sahnede çizilir
     const ci = mapImg(t.capitalOf ? 'map/capital' : 'map/castle') || mapImg('map/castle');
     if (ci) { const s = CITY_SIZE[t.level] || 27; ctx.drawImage(ci, t.x - s / 2, t.y - s * 0.62, s, s); }
     else drawCastle(ctx, t.x, t.y - 1, t.capitalOf ? 13 : 10, !!t.capitalOf);
@@ -261,6 +286,16 @@ export function renderTerrainCanvas(world, scale = 2, rect = { x: 0, y: 0, w: wo
   const LVC = ['#8a7a66', '#a88a5a', '#c79a45', '#e0b43a', '#f6d25a'];
   for (const t of vis) {
     if (!t.dep) continue;
+    if (tile3d(t) && mapImg('map3d/koy')) {
+      // 3D bölgede yerleşim yapısı sahnede; burada yalnız seviye rozeti
+      const bx = t.x + HEX_SIZE * 0.5, by = t.y + HEX_SIZE * 0.42;
+      ctx.fillStyle = LVC[t.dep.lv - 1];
+      ctx.beginPath(); ctx.arc(bx, by, 4.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#1d140b'; ctx.font = 'bold 4.8px Inter, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(t.level), bx, by + 0.3);
+      continue;
+    }
     const x = t.x, y = t.y + HEX_SIZE * 0.28;
     ctx.fillStyle = 'rgba(248,236,206,0.95)';
     ctx.strokeStyle = LVC[t.dep.lv - 1];
@@ -284,6 +319,25 @@ export function renderTerrainCanvas(world, scale = 2, rect = { x: 0, y: 0, w: wo
   g.addColorStop(1, 'rgba(20,10,0,0.35)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, world.width, world.height);
+  return c;
+}
+
+// 3D bölgenin seviye rozetleri: şeffaf ayrı katman (uzakta gizlenir, yakınlaşınca belirir)
+export function renderLevelBadges3d(world, scale, rect) {
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(rect.w * scale); c.height = Math.ceil(rect.h * scale);
+  const ctx = c.getContext('2d');
+  ctx.scale(scale, scale); ctx.translate(-rect.x, -rect.y);
+  const LV_COL = { 1: '#b8ad94', 3: '#c9b98f', 5: '#d8c27a', 15: '#e3b54a', 25: '#e89b3a', 50: '#e5673a' };
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold 5.6px Inter, sans-serif';
+  for (const t of world.tiles) {
+    if (t.city || t.dep || !LV_COL[t.level] || !tile3d(t)) continue;
+    const txt = String(t.level), w = txt.length > 1 ? 11 : 8, y = t.y + HEX_SIZE * 0.52;
+    ctx.fillStyle = 'rgba(25,16,8,0.72)';
+    ctx.beginPath(); ctx.roundRect(t.x - w / 2, y - 3.6, w, 7.2, 3.6); ctx.fill();
+    ctx.fillStyle = LV_COL[t.level];
+    ctx.fillText(txt, t.x, y + 0.3);
+  }
   return c;
 }
 

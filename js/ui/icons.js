@@ -48,6 +48,11 @@ const P = {
   medal: `<path d="M10 3l4 9M22 3l-4 9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="20" r="8" ${N} ${S}/><path d="M16 15l1.6 3.2 3.5.5-2.5 2.5.6 3.5-3.2-1.7-3.2 1.7.6-3.5-2.5-2.5 3.5-.5z" ${G}/>`,
   helm: `<path d="M6 22c0-9 4-16 10-16s10 7 10 16l-4 5H10z" ${N} ${S}/><path d="M16 6V2M6 18h20M16 18v9" ${L}/><path d="M11 22h3M18 22h3" ${L}/>`,
 
+  // ---------- Üst çubuk ----------
+  flagt: `<path d="M7 29V3" ${L}/><path d="M8 4h17l-4 6 4 6H8z" ${N} ${S}/><circle cx="15" cy="10" r="2.2" ${G}/>`,
+  sound: `<path d="M4 12h6l7-6v20l-7-6H4z" ${N} ${S}/><path d="M21 11c2 3 2 7 0 10M24.5 7.5c4 5 4 12 0 17" ${L}/>`,
+  mute: `<path d="M4 12h6l7-6v20l-7-6H4z" ${N} ${S}/><path d="M21 12l7 8M28 12l-7 8" ${L}/>`,
+
   // ---------- Sandık ----------
   chest: `<path d="M4 14c0-6 5-9 12-9s12 3 12 9z" ${N} ${S}/><rect x="4" y="14" width="24" height="13" rx="1.5" ${N} ${S}/><path d="M4 18h24M10 5.6V27M22 5.6V27" ${L}/><rect x="13.5" y="15.5" width="5" height="6" rx="1" ${G}/>`,
 };
@@ -66,4 +71,27 @@ export function ico(name, cls = '') {
 export function eliteIco(color) {
   return `<svg class="ico ico-ozel" viewBox="0 0 32 32" aria-hidden="true" style="--elite:${color}">${P.ozel}</svg>`;
 }
+P.banner = P.flagt;
 export const ICON_NAMES = Object.keys(P);
+
+// ---------- Emoji → 3D simge ----------
+// Arayüz metinlerindeki emojiler, assets/ui altında karşılığı olan görsel varsa o görselle değişir.
+// Yalnız etiket dışındaki metne dokunulur: title="…" gibi öznitelikler bozulmaz.
+const EMOJI = {
+  '💎': 'gem', '⚔️': 'swords', '⚔': 'swords', '🎖️': 'helm', '🎖': 'helm', '🔒': 'lock', '🛡️': 'shield', '🛡': 'shield',
+  '🏰': 'sur', '🧱': 'sur', '🎲': 'dice', '🎁': 'gift', '🏅': 'medal', '🏛️': 'saray', '🏛': 'saray', '🪙': 'gold',
+  '🩹': 'bandage', '🏃': 'boots', '✨': 'sparkle', '🌟': 'sparkle', '🔥': 'flame', '🗺️': 'mapi', '🗺': 'mapi',
+  '🔨': 'hammer', '🚩': 'banner', '🔓': 'unlock', '⚒️': 'anvil', '⚒': 'anvil', '💥': 'impact', '📖': 'book',
+  '🏆': 'trophy', '🎯': 'target', '⚠️': 'warn', '⚠': 'warn', '🎒': 'satchel', '🗡️': 'dagger', '🗡': 'dagger',
+  '📅': 'calendar', '🏳️': 'whiteflag', '📦': 'depo', '📜': 'scroll', '👑': 'crown', '🌾': 'food', '🪵': 'wood',
+  '🪨': 'stone', '⛏️': 'tasocagi', '🐎': 'ahir', '🏹': 'atis', '🧰': 'chest', '🎉': 'gift', '🏙️': 'saray',
+};
+const EMO_RE = new RegExp(Object.keys(EMOJI).sort((a, b) => b.length - a.length).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
+export function deEmoji(html) {
+  if (!html || !EMO_RE.test(html)) return html;
+  EMO_RE.lastIndex = 0;
+  return String(html).split(/(<[^>]*>)/).map((part) => (part[0] === '<' ? part : part.replace(EMO_RE, (m) => {
+    const src = artSrc(`ui/${EMOJI[m]}`);
+    return src ? `<img class="ico ico-art emo" src="${src}" alt="" draggable="false">` : m;
+  }))).join('');
+}

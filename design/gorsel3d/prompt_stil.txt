@@ -1,0 +1,19 @@
+Master 2.5D game art style reference sheet for a historical mobile strategy game set in Anatolia in 1190 AD (Seljuk Sultanate of Rum, Third Crusade era). One clean, organized 16:9 reference board on a flat uniform warm neutral gray studio background (#D8D2C5), isolated assets evenly spaced in a grid, generous padding, nothing overlapping.
+
+ART DIRECTION: premium stylized pre-rendered 3D painted miniature dioramas, hand-painted textures, convincing sculpted volume, soft ambient occlusion, strong readable silhouettes at small mobile sizes, one cohesive art direction across every asset.
+
+CAMERA AND SCALE: strict orthographic projection, zero lens distortion. Terrain hexagons are seen straight from above as flat pointy-top hexagon footprints with gentle painted relief (no thick tile bases). Every elevated object (buildings, trees, mountains, units, siege engine) is seen from a fixed 60 degree elevation above the horizon, high three-quarter view, all facing the same direction. Scale hierarchy: capital 1.4 hex wide > castle 1.0 hex > mounted commander, infantry and catapult 0.8 hex > resource camp 0.75 hex.
+
+LIGHTING AND MATERIALS: fixed warm sunlight (#FFF1D0) from the upper-left (north-west, about 50 degrees altitude); soft cool slate shadows (#3B4C66, never pure black) toward the lower-right; a soft 30 percent opacity elliptical contact shadow under every object. Matte carved Anatolian limestone and sandstone, weathered oak timber, satin hammered steel and bronze with subtle rim light, textured wool and felt, glazed turquoise ceramic accents, restrained gold.
+
+ASSETS, each exactly once:
+1. Five terrain hexes, about 30 percent less saturated than the objects, subtle north-west hillshade: dry golden Anatolian steppe; fertile green plain; small cluster of oak and pine trees; snow-capped rocky mountain (restrained snow); coastal hex with a rocky cliff edge meeting calm blue sea.
+2. Konya capital: 1190 Seljuk walled citadel, pale sandstone walls and square towers, carved stone portal (iwan) with geometric girih relief, ribbed conical turquoise-glazed kumbet roofs, modest domes, prominent emerald and turquoise banners.
+3. Seljuk border castle: compact stone fortress with round watchtowers, crenellations, timber hoardings, one banner.
+4. Resource settlement: iron mining camp with a stone smelting furnace, ore cart, timber stack, a small felt tent and a wooden fence.
+5. Mounted Seljuk commander on a bay horse, walking pose facing lower-right: conical steel helmet with nasal guard and mail aventail, lamellar armor over mail, turquoise kaftan trim, emerald cloak, small round shield, a lance with a small emerald pennant.
+6. Seljuk foot spearman, same facing and equipment style, round shield.
+7. Medieval wooden siege trebuchet (mancinik) of weathered oak beams, iron bindings and a rope sling.
+8. Corner lighting and palette guide: one shaded sphere showing key light, bounce light and ground contact shadow, plus a row of unlabeled color swatches: muted ochre and sage terrain tones versus saturated Seljuk turquoise, emerald, lapis blue, warm gold and aged steel.
+
+DO NOT: black outlines, comic or cel shading, pure black shadows, flat side profiles or front-facing sticker views, perspective distortion, thick plastic board-game bases, 16th century Ottoman pencil minarets or big imperial domes, fantasy armor or glowing weapons, plastic look, excessive micro detail, neon colors, dramatic cinematic lighting, text, labels, numbers, UI, logos, watermarks.

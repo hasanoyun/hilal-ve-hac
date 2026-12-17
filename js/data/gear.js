@@ -157,6 +157,30 @@ const cnt = {};
 export const GEAR = L.map((x) => { const k = `${x.slot}${x.tier}`; cnt[k] = (cnt[k] || 0) + 1; return { id: `${k}_${cnt[k]}`, ...x }; });
 export const GEAR_BY_ID = Object.fromEntries(GEAR.map((x) => [x.id, x]));
 
+// Güçlendirme: her eşya en fazla +5. Her seviye eşyanın tüm değerlerini temel hâlinin %15'i kadar artırır (+5 → ×1,75).
+export const GEAR_MAX_LV = 5;
+export const GEAR_UP_K = 0.15;
+const UP_BASE = { 1: { gold: 300, iron: 120 }, 2: { gold: 900, iron: 360 }, 3: { gold: 2600, iron: 1000 } };
+// lv → lv+1 maliyeti
+export function gearUpCost(tier, lv) {
+  const m = Math.pow(lv + 1, 1.4), B = UP_BASE[tier];
+  return { gold: Math.round((B.gold * m) / 10) * 10, iron: Math.round((B.iron * m) / 10) * 10 };
+}
+const ADDITIVE = new Set(['wounded', 'loot', 'xp', 'banditLoot']);
+// Güçlendirilmiş eşya tanımı (lv 0 → aynısı)
+export function scaleGear(def, lv = 0) {
+  if (!lv) return { ...def, lv: 0 };
+  const k = 1 + GEAR_UP_K * lv, core = {}, eff = {};
+  for (const [c, v] of Object.entries(def.core || {})) core[c] = Math.round(v * k);
+  for (const [key, v] of Object.entries(def.eff || {})) {
+    if (key === 'proc') eff.proc = { ...v, p: Math.min(0.6, Math.round(v.p * k * 1000) / 1000) };
+    else if (typeof v === 'object') eff[key] = Object.fromEntries(Object.entries(v).map(([u, m]) => [u, 1 + (m - 1) * k]));
+    else if (ADDITIVE.has(key)) eff[key] = v * k;
+    else eff[key] = 1 + (v - 1) * k;
+  }
+  return { ...def, core, eff, lv };
+}
+
 // Sandıktan teçhizat çıkma: [ihtimal, [kademe ağırlıkları I, II, III], adet]
 export const GEAR_DROP = {
   tahta: { p: 0.3, w: [1, 0, 0], n: 1 },

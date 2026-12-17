@@ -27,7 +27,7 @@ export const hasArt = (key) => !!MAN[key];
 // Harita görselleri (arazi dokuları, kaleler, kaynak simgeleri) Canvas'a çizileceği için önceden yüklenir.
 const IMG = {};
 export async function loadMapArt() {
-  const keys = Object.keys(MAN).filter((k) => typeof MAN[k] === 'string' && /^(terrain|map|ui|march|flags)\//.test(k));
+  const keys = Object.keys(MAN).filter((k) => typeof MAN[k] === 'string' && /^(terrain|terrain3d|map|map3d|ui|march|march3d|flags)\//.test(k));
   await Promise.all(keys.map((k) => new Promise((res) => {
     const im = new Image();
     im.onload = () => { IMG[k] = im; res(); };

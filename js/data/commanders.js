@@ -37,10 +37,11 @@ export const CORE2 = {
 };
 export const CORE_ORDER = ['atk', 'def', 'lead', 'spd'];
 export const ROLES = {
-  saldiri: { name: 'Hücumcu', w: { atk: 0.45, def: 0.18, lead: 0.25, spd: 0.12 } },
-  savunma: { name: 'Muhafız', w: { atk: 0.18, def: 0.45, lead: 0.27, spd: 0.1 } },
-  denge: { name: 'Dengeli', w: { atk: 0.3, def: 0.3, lead: 0.3, spd: 0.1 } },
-  hiz: { name: 'Seyyar', w: { atk: 0.28, def: 0.15, lead: 0.2, spd: 0.37 } },
+  // w: temel özellik dağılımı · bonus: uzmanlığın sabit etkisi (seviyeden bağımsız)
+  saldiri: { name: 'Hücumcu', w: { atk: 0.45, def: 0.18, lead: 0.25, spd: 0.12 }, bonus: { atk: { all: 1.05 }, first: 1.05 }, desc: 'Tüm birlikler saldırı +%5, ilk tur hasarı +%5' },
+  savunma: { name: 'Muhafız', w: { atk: 0.18, def: 0.45, lead: 0.27, spd: 0.1 }, bonus: { def: { all: 1.05 }, wounded: 0.05 }, desc: 'Tüm birlikler savunma +%5, kayıpların +%5\'i yaralı döner' },
+  denge: { name: 'Dengeli', w: { atk: 0.3, def: 0.3, lead: 0.3, spd: 0.1 }, bonus: { atk: { all: 1.02 }, def: { all: 1.02 }, hp: { all: 1.03 } }, desc: 'Saldırı ve savunma +%2, can +%3' },
+  hiz: { name: 'Seyyar', w: { atk: 0.28, def: 0.15, lead: 0.2, spd: 0.37 }, bonus: { march: 1.08, banditLoot: 0.1 }, desc: 'Yürüyüş hızı +%8, eşkıya ganimeti +%10' },
 };
 // Kademeye göre 1. seviyedeki toplam puan ve seviye başına artış
 const TIER_CORE = { 1: { base: 60, grow: 3.0 }, 2: { base: 85, grow: 3.8 }, 3: { base: 110, grow: 4.6 } };
