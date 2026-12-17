@@ -1,7 +1,6 @@
-// 3D görünümlü yeni görsellerin uygulandığı bölge (ilk aşama: Selçuklu / Anadolu).
-// Bölge coğrafidir: toprak el değiştirse de görünüm aynı kalır. Görsel yoksa eski görünüm kullanılır.
-export const REGION3D = { lon: [25.8, 44.8], lat: [35.7, 42.4] };
-export const in3d = (t) => t.terrain !== 'su' && t.lon >= REGION3D.lon[0] && t.lon <= REGION3D.lon[1] && t.lat >= REGION3D.lat[0] && t.lat <= REGION3D.lat[1];
+// 3D görünümlü görseller tüm dünyada (karada) kullanılır; ilk aşamada yalnız Anadolu'daydı.
+// Görsel yoksa eski görünüm kullanılır.
+export const in3d = (t) => t.terrain !== 'su';
 
 // Şehir seviyesine göre yapı ve genişliği (dünya pikseli; bir altıgen 34 px genişliğinde)
 export function cityArt(t) {

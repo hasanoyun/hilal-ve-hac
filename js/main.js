@@ -102,6 +102,9 @@ function start(state) {
 
   let saving = true;
   const save = () => { if (saving) saveGame(game.s); };
+  // Ekran kartı bağlamı kaybolup geri gelirse harita dokuları yeniden çizilemez (bellek için tuvaller boşaltılır):
+  // kaydet ve yeniden yükle
+  phaser.events.once('ready', () => phaser.renderer.on?.('restorewebgl', () => { save(); location.reload(); }));
   setInterval(save, 5000);
   window.addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });

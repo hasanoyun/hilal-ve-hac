@@ -322,25 +322,6 @@ export function renderTerrainCanvas(world, scale = 2, rect = { x: 0, y: 0, w: wo
   return c;
 }
 
-// 3D bölgenin seviye rozetleri: şeffaf ayrı katman (uzakta gizlenir, yakınlaşınca belirir)
-export function renderLevelBadges3d(world, scale, rect) {
-  const c = document.createElement('canvas');
-  c.width = Math.ceil(rect.w * scale); c.height = Math.ceil(rect.h * scale);
-  const ctx = c.getContext('2d');
-  ctx.scale(scale, scale); ctx.translate(-rect.x, -rect.y);
-  const LV_COL = { 1: '#b8ad94', 3: '#c9b98f', 5: '#d8c27a', 15: '#e3b54a', 25: '#e89b3a', 50: '#e5673a' };
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold 5.6px Inter, sans-serif';
-  for (const t of world.tiles) {
-    if (t.city || t.dep || !LV_COL[t.level] || !tile3d(t)) continue;
-    const txt = String(t.level), w = txt.length > 1 ? 11 : 8, y = t.y + HEX_SIZE * 0.52;
-    ctx.fillStyle = 'rgba(25,16,8,0.72)';
-    ctx.beginPath(); ctx.roundRect(t.x - w / 2, y - 3.6, w, 7.2, 3.6); ctx.fill();
-    ctx.fillStyle = LV_COL[t.level];
-    ctx.fillText(txt, t.x, y + 0.3);
-  }
-  return c;
-}
-
 export function drawOwnership(ctx, world, owner, pf, k = 1) {
   // Altıgenlerin içi boyanmaz (arazi görünsün); yalnızca toprakların dış sınırı çizilir.
   // Sınırın iç yanında ince, yarı saydam bir şerit toprağın hangi tarafta olduğunu belli eder.

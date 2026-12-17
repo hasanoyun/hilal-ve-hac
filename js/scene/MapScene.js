@@ -8,7 +8,7 @@ import { isRaid } from '../game/raids.js';
 
 const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
 const mmss = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-import { renderTerrainCanvas, drawOwnership, renderLevelBadges3d } from './render.js';
+import { renderTerrainCanvas, drawOwnership } from './render.js';
 import { ROMAN } from '../game/game.js';
 import { mapImg } from '../ui/art.js';
 import { HOLY } from '../data/holy.js';
@@ -35,23 +35,26 @@ export class MapScene extends Phaser.Scene {
 
   create() {
     const w = this.world;
-    // Büyük harita: zemin parçalar halinde çizilir. Telefon belleğine sığsın diye karalı parçalar ×1,2,
-    // yalnızca açık deniz olan parçalar ×0,35 çözünürlükte (düz su bulanık görünmez).
+    // Büyük harita: zemin parçalar halinde çizilir. 3D karolu karalı parçalar ×1,6 (yakında net görünsün),
+    // eski görünümde ×1,2, yalnızca açık deniz olan parçalar ×0,35 çözünürlükte (düz su bulanık görünmez).
+    // Bellek: parça düz görsel olarak eklenir (CanvasTexture tuvalin bir kopyasını daha tutar); WebGL'de
+    // görüntü ekran kartına yüklendikten sonra tuval boşaltılır.
     const ts = 1.2, CH = 1024;
     const land = w.tiles.filter((t) => t.terrain !== 'su');
     const r3 = mapImg('terrain3d/ova_1') ? land.filter(in3d) : [];
+    const gl = this.game.renderer.type === Phaser.WEBGL;
     let n = 0;
     for (let cy = 0; cy < w.height; cy += CH) {
       for (let cx = 0; cx < w.width; cx += CH) {
         const rect = { x: cx, y: cy, w: Math.min(CH, w.width - cx), h: Math.min(CH, w.height - cy) };
         const M = 60;
         const hasLand = land.some((t) => t.x > rect.x - M && t.x < rect.x + rect.w + M && t.y > rect.y - M && t.y < rect.y + rect.h + M);
-        // 3D bölgedeki parçalar daha yüksek çözünürlükte (önceden render edilmiş karolar yakında net görünsün)
-        const has3d = r3.some((t) => t.x > rect.x - M && t.x < rect.x + rect.w + M && t.y > rect.y - M && t.y < rect.y + rect.h + M);
-        const k = has3d ? 2 : hasLand ? ts : 0.35;
+        const k = hasLand ? (r3.length ? 1.6 : ts) : 0.35;
         const key = `terrain${n++}`;
-        this.textures.addCanvas(key, renderTerrainCanvas(w, k, rect));
+        const cnv = renderTerrainCanvas(w, k, rect);
+        this.textures.addImage(key, cnv);
         this.add.image(cx, cy, key).setOrigin(0).setScale(1 / k);
+        if (gl) cnv.width = cnv.height = 1;
       }
     }
 
@@ -61,13 +64,7 @@ export class MapScene extends Phaser.Scene {
     this.add.image(0, 0, 'own').setOrigin(0).setScale(1 / this.ownK);
     this.redrawOwn();
     this.initBuildings3d();
-    if (r3.length) {
-      // Seviye rozetleri 3D bölgede yalnızca yakınlaşınca belirir (uzakta harita sade kalsın)
-      const xs = r3.map((t) => t.x), ys = r3.map((t) => t.y), P = HEX_SIZE * 1.2;
-      const rect = { x: Math.min(...xs) - P, y: Math.min(...ys) - P, w: Math.max(...xs) - Math.min(...xs) + 2 * P, h: Math.max(...ys) - Math.min(...ys) + 2 * P };
-      this.textures.addCanvas('lv3d', renderLevelBadges3d(w, 2, rect));
-      this.lv3d = this.add.image(rect.x, rect.y, 'lv3d').setOrigin(0).setScale(0.5).setAlpha(0);
-    }
+    this.initBadges3d(r3);
 
     this.flash = this.add.graphics();
     this.sel = this.add.graphics();
@@ -308,6 +305,7 @@ export class MapScene extends Phaser.Scene {
     if (this.dustT > 160) { this.dustT = 0; this.dustOk = this.cameras.main.zoom > 0.7; }
 
     if (this.ownVer !== this.g.ownerVersion && this.time.now - this.ownAt > 250) this.redrawOwn();
+    this.cull3d();
 
     // Etiket ölçeği
     const z = this.cameras.main.zoom;
@@ -318,7 +316,6 @@ export class MapScene extends Phaser.Scene {
         txt.setScale(s);
         txt.setVisible(!!t.capitalOf || z > 0.75 || t.city.level >= 7);
       }
-      if (this.lv3d) this.lv3d.setAlpha(Phaser.Math.Clamp((z - 1.7) / 0.6, 0, 1));
       for (const o of this.armyObjs) o.c.setScale(Phaser.Math.Clamp(1.1 / z, 0.7, 1.8));
       for (const o of this.raidObjs.values()) { o.c.setScale(Phaser.Math.Clamp(1.1 / z, 0.7, 1.8)); o.name.setVisible(z > 0.85); }
       for (const o of this.convoyObjs.values()) o.c.setScale(Phaser.Math.Clamp(1.1 / z, 0.7, 1.8));
@@ -491,6 +488,58 @@ export class MapScene extends Phaser.Scene {
       im.setScale(a.w / img.width);
       return im;
     }).filter(Boolean);
+  }
+
+  // Seviye rozetleri yalnızca yakınlaşınca belirir (uzakta harita sade kalsın). Rozet başına küçük bir görsel;
+  // harita 512 px'lik hücrelere bölünür, yalnız ekrandaki hücreler çizilir.
+  initBadges3d(r3) {
+    if (!r3.length) return;
+    const LV_COL = { 1: '#b8ad94', 3: '#c9b98f', 5: '#d8c27a', 15: '#e3b54a', 25: '#e89b3a', 50: '#e5673a' }, S = 4;
+    for (const [lv, col] of Object.entries(LV_COL)) {
+      const w = lv.length > 1 ? 11 : 8, c = document.createElement('canvas');
+      c.width = (w + 1) * S; c.height = 8.2 * S;
+      const ctx = c.getContext('2d');
+      ctx.scale(S, S); ctx.translate((w + 1) / 2, 4.1);
+      ctx.fillStyle = 'rgba(25,16,8,0.72)';
+      ctx.beginPath(); ctx.roundRect(-w / 2, -3.6, w, 7.2, 3.6); ctx.fill();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold 5.6px Inter, sans-serif';
+      ctx.fillStyle = col; ctx.fillText(lv, 0, 0.3);
+      this.textures.addImage(`lvb${lv}`, c);
+    }
+    const CH = 512, cells = new Map();
+    for (const t of r3) {
+      if (t.city || t.dep || !LV_COL[t.level]) continue;
+      const cx = Math.floor(t.x / CH), cy = Math.floor(t.y / CH), id = cy * 1000 + cx;
+      let cell = cells.get(id);
+      if (!cell) {
+        cell = { x: cx * CH, y: cy * CH, s: CH, on: false, layer: this.add.layer().setVisible(false) };
+        cells.set(id, cell);
+      }
+      cell.layer.add(this.add.image(t.x, t.y + HEX_SIZE * 0.52, `lvb${t.level}`).setScale(1 / S));
+    }
+    this.badgeCells = [...cells.values()];
+  }
+
+  // Ekran dışındaki 3D yapılar ve rozetler çizilmez (tüm dünyada binlerce görsel var)
+  cull3d() {
+    // Görünür alan kameranın şimdiki konumundan hesaplanır (worldView bir kare geriden gelir)
+    const cam = this.cameras.main, z = cam.zoom, w = cam.width / z, h = cam.height / z;
+    const x = cam.scrollX + (cam.width - w) / 2, y = cam.scrollY + (cam.height - h) / 2;
+    const key = `${x | 0},${y | 0},${z}`;
+    if (key === this.cullKey) return;
+    this.cullKey = key;
+    const v = { x, y, right: x + w, bottom: y + h };
+    const inView = (x, y, w, h, P) => x < v.right + P && x + w > v.x - P && y < v.bottom + P && y + h > v.y - P;
+    for (const b of this.buildings3d || []) {
+      const on = inView(b.x - b.displayWidth / 2, b.y - b.displayHeight, b.displayWidth, b.displayHeight, 8);
+      if (on !== b.visible) b.setVisible(on);
+    }
+    const a = Phaser.Math.Clamp((z - 1.7) / 0.6, 0, 1);
+    for (const c of this.badgeCells || []) {
+      const on = a > 0 && inView(c.x, c.y, c.s, c.s, 12);
+      if (on !== c.on) { c.on = on; c.layer.setVisible(on); }
+      if (on) c.layer.setAlpha(a);
+    }
   }
 
   // Komutan + 3 asker; ayak altında devlet renginde halka. Görsel yoksa null (eski daire kullanılır).
